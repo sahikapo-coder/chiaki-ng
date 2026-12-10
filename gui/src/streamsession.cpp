@@ -1181,6 +1181,72 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 		SendFeedbackState();
 }
 
+void StreamSession::HandleTouchEvent(QTouchEvent *event, qreal width, qreal height)
+{
+	//unset touchpad (we will set it if user touches edge of screen)
+	touch_state.buttons &= ~CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
+
+	const QList<QTouchEvent::TouchPoint> touchPoints = event->points();
+
+	for (const QTouchEvent::TouchPoint &touchPoint : touchPoints)
+	{
+		int id = touchPoint.id();
+		switch (touchPoint.state())
+		{
+			//skip unchanged touchpoints
+			case QEventPoint::State::Stationary:
+				continue;
+			case QEventPoint::State::Pressed:
+			case QEventPoint::State::Updated:
+			{
+				float norm_x = std::clamp(0.0, touchPoint.scenePosition().x() / width, 1.0);
+				float norm_y = std::clamp(0.0, touchPoint.scenePosition().y() / height, 1.0);
+
+				// Touching edges of screen is a touchpad click
+				if(norm_x <= 0.05 || norm_x >= 0.95 || norm_y <= 0.05 || norm_y >= 0.95)
+					touch_state.buttons |= CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
+				else if(touch_tracker.empty()) // Double tap is a touchpad click
+				{
+					if(double_tap_timer.isValid() && double_tap_timer.elapsed() < 500)
+						touch_state.buttons |= CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
+					double_tap_timer.restart();
+				}
+				// Scale to PS TouchPad since that's what PS Console expects
+				float psx = norm_x * PS_TOUCHPAD_MAX_X;
+				float psy = norm_y * PS_TOUCHPAD_MAX_Y;
+				auto it = touch_tracker.find(id);
+				if(it == touch_tracker.end())
+				{
+					int8_t cid = chiaki_controller_state_start_touch(&touch_state, (uint16_t)psx, (uint16_t)psy);
+					// if cid < 0 => already too many multi-touches
+					if(cid >= 0)
+						touch_tracker[id] = (uint8_t)cid;
+					else
+						break;
+				}
+				else
+					chiaki_controller_state_set_touch_pos(&touch_state, it.value(), (uint16_t)psx, (uint16_t)psy);
+				break;
+			}
+			case QEventPoint::State::Released:
+			{
+				for(auto it=touch_tracker.begin(); it!=touch_tracker.end(); it++)
+				{
+					if(it.key() == id)
+					{
+						chiaki_controller_state_stop_touch(&touch_state, it.value());
+						touch_tracker.erase(it);
+						break;
+					}
+				}
+				break;
+			}
+		}
+	}
+	SendFeedbackState();
+}
+
+
 void StreamSession::HandleDpadTouchEvent(ChiakiControllerState *state, bool placeholder)
 {
 	ChiakiControllerState placeholder_touch_state;
