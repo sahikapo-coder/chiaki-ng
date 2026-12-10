@@ -73,7 +73,9 @@ Item {
             sessionStopDialogActive ||
             separateSessionStopWindow.visible ||
             sessionPinDialogActive ||
-            separateSessionPinWindow.visible
+            separateSessionPinWindow.visible ||
+            keybindPopup.opened ||
+            separateKeybindWindow.visible
         );
     }
 
@@ -909,6 +911,94 @@ Item {
         }
     }
 
+    function openKeybindMenu() {
+        if (keybindPopup.opened || separateKeybindWindow.visible)
+            return;
+        menuController.close();
+        if (useSeparateMenuWindow)
+            separateKeybindWindow.visible = true;
+        else
+            keybindPopup.open();
+        Chiaki.window.requestOverlayUpdate();
+    }
+
+    function closeKeybindMenu() {
+        if (separateKeybindWindow.visible)
+            separateKeybindWindow.visible = false;
+        if (keybindPopup.opened)
+            keybindPopup.close();
+        Chiaki.window.requestOverlayUpdate();
+    }
+
+    Popup {
+        id: keybindPopup
+        parent: Overlay.overlay
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 2)
+        width: Math.min(860, parent.width - 40)
+        height: Math.min(640, parent.height - 40)
+        modal: true
+        padding: 0
+        closePolicy: Popup.NoAutoClose
+        background: Item {}
+        onAboutToShow: view.updateOverlayInteractionActive()
+        onOpened: {
+            view.grabInput(null);
+            keybindPanel.focusFirst();
+        }
+        onClosed: {
+            view.releaseInput();
+            view.updateOverlayInteractionActive();
+        }
+
+        KeybindPanel {
+            id: keybindPanel
+            anchors.fill: parent
+            onCloseRequested: view.closeKeybindMenu()
+            onStreamMenuRequested: {
+                view.closeKeybindMenu();
+                Qt.callLater(() => Chiaki.window.menuRequested());
+            }
+        }
+    }
+
+    Window {
+        id: separateKeybindWindow
+        visible: false
+        flags: Qt.Dialog | Qt.FramelessWindowHint
+        color: "transparent"
+        transientParent: view.hostWindow
+        modality: Qt.ApplicationModal
+        width: view.hostWindow ? Math.min(860, view.hostWindow.width - 40) : 860
+        height: view.hostWindow ? Math.min(640, view.hostWindow.height - 40) : 640
+        x: separateDialogX
+        y: separateDialogY
+
+        onVisibleChanged: {
+            if (visible) {
+                view.updateSeparateDialogGeometry(width, height);
+                requestActivate();
+                view.grabInput(null);
+                separateKeybindPanel.focusFirst();
+            } else {
+                view.releaseInput();
+                if (view.hostWindow)
+                    view.hostWindow.requestActivate();
+            }
+            view.updateOverlayInteractionActive();
+        }
+
+        KeybindPanel {
+            id: separateKeybindPanel
+            anchors.fill: parent
+            onCloseRequested: view.closeKeybindMenu()
+            onStreamMenuRequested: {
+                view.closeKeybindMenu();
+                Qt.callLater(() => Chiaki.window.menuRequested());
+            }
+        }
+    }
+
     Popup {
         id: sessionStopDialog
         property int closeAction: 0
@@ -1279,8 +1369,16 @@ Item {
             }
         }
 
+        function onKeybindMenuRequested() {
+            if (sessionPinDialog.opened || sessionStopDialog.opened || separateSessionPinWindow.visible || separateSessionStopWindow.visible)
+                return;
+            view.openKeybindMenu();
+        }
+
         function onMenuRequested() {
             if (sessionPinDialog.opened || sessionStopDialog.opened || separateSessionPinWindow.visible || separateSessionStopWindow.visible)
+                return;
+            if (keybindPopup.opened || separateKeybindWindow.visible)
                 return;
             menuController.toggle();
             Chiaki.window.requestOverlayUpdate();
@@ -1290,8 +1388,10 @@ Item {
         target: Chiaki
 
         function onSessionChanged() {
-            if (!Chiaki.session)
+            if (!Chiaki.session) {
                 menuController.close();
+                view.closeKeybindMenu();
+            }
         }
     }
     Connections {

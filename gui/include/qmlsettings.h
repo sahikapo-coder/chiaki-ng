@@ -82,6 +82,11 @@ class QmlSettings : public QObject
     Q_PROPERTY(QString psnAccountId READ psnAccountId WRITE setPsnAccountId NOTIFY psnAccountIdChanged)
     Q_PROPERTY(bool mouseTouchEnabled READ mouseTouchEnabled WRITE setMouseTouchEnabled NOTIFY mouseTouchEnabledChanged)
     Q_PROPERTY(bool keyboardEnabled READ keyboardEnabled WRITE setKeyboardEnabled NOTIFY keyboardEnabledChanged)
+    Q_PROPERTY(bool mouseLookEnabled READ mouseLookEnabled WRITE setMouseLookEnabled NOTIFY mouseLookChanged)
+    Q_PROPERTY(int mouseLookSensitivity READ mouseLookSensitivity WRITE setMouseLookSensitivity NOTIFY mouseLookChanged)
+    Q_PROPERTY(bool mouseLookInvertY READ mouseLookInvertY WRITE setMouseLookInvertY NOTIFY mouseLookChanged)
+    Q_PROPERTY(int vehicleToggleKey READ vehicleToggleKey WRITE setVehicleToggleKey NOTIFY vehicleToggleKeyChanged)
+    Q_PROPERTY(QString vehicleToggleKeyName READ vehicleToggleKeyName NOTIFY vehicleToggleKeyChanged)
     Q_PROPERTY(bool dpadTouchEnabled READ dpadTouchEnabled WRITE setDpadTouchEnabled NOTIFY dpadTouchEnabledChanged)
     Q_PROPERTY(bool iDROnFECFailureEnabled READ iDROnFECFailureEnabled WRITE setIDROnFECFailureEnabled NOTIFY iDROnFECFailureEnabledChanged)
     Q_PROPERTY(uint16_t dpadTouchIncrement READ dpadTouchIncrement WRITE setDpadTouchIncrement NOTIFY dpadTouchIncrementChanged)
@@ -550,6 +555,16 @@ public:
     bool keyboardEnabled() const;
     void setKeyboardEnabled(bool enabled);
 
+    bool mouseLookEnabled() const;
+    void setMouseLookEnabled(bool enabled);
+    int mouseLookSensitivity() const;
+    void setMouseLookSensitivity(int sensitivity);
+    bool mouseLookInvertY() const;
+    void setMouseLookInvertY(bool invert);
+    int vehicleToggleKey() const;
+    void setVehicleToggleKey(int input);
+    QString vehicleToggleKeyName() const;
+
     bool dpadTouchEnabled() const;
     void setDpadTouchEnabled(bool enabled);
 
@@ -600,8 +615,12 @@ public:
 
     Q_INVOKABLE void deleteRegisteredHost(int index);
     Q_INVOKABLE void refreshAudioDevices();
-    Q_INVOKABLE QString changeControllerKey(int button, int key);
-    Q_INVOKABLE void clearKeyMapping();
+    Q_INVOKABLE QString changeControllerKey(int button, int key, int profile = 0);
+    Q_INVOKABLE void clearKeyMapping(int profile = 0);
+    Q_INVOKABLE QVariantList keybinds(int profile) const;
+    Q_INVOKABLE int mouseInputCode(int qt_mouse_button) const;
+    Q_INVOKABLE int wheelInputCode(bool up) const;
+    Q_INVOKABLE QString inputName(int input) const;
     Q_INVOKABLE void exportSettings();
     Q_INVOKABLE QString chooseSteamBasePath();
     Q_INVOKABLE void exportPlaceboSettings();
@@ -694,6 +713,8 @@ signals:
     void streamMenuShortcut3Changed();
     void streamMenuShortcut4Changed();
     void controllerMappingChanged();
+    void mouseLookChanged();
+    void vehicleToggleKeyChanged();
     void packetLossReportedMaxChanged();
     void iDROnFECFailureEnabledChanged();
     void currentProfileChanged();

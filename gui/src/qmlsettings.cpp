@@ -820,6 +820,84 @@ void QmlSettings::setKeyboardEnabled(bool enabled)
     emit keyboardEnabledChanged();
 }
 
+bool QmlSettings::mouseLookEnabled() const
+{
+    return settings->GetMouseLookEnabled();
+}
+
+void QmlSettings::setMouseLookEnabled(bool enabled)
+{
+    settings->SetMouseLookEnabled(enabled);
+    emit mouseLookChanged();
+}
+
+int QmlSettings::mouseLookSensitivity() const
+{
+    return settings->GetMouseLookSensitivity();
+}
+
+void QmlSettings::setMouseLookSensitivity(int sensitivity)
+{
+    settings->SetMouseLookSensitivity(sensitivity);
+    emit mouseLookChanged();
+}
+
+bool QmlSettings::mouseLookInvertY() const
+{
+    return settings->GetMouseLookInvertY();
+}
+
+void QmlSettings::setMouseLookInvertY(bool invert)
+{
+    settings->SetMouseLookInvertY(invert);
+    emit mouseLookChanged();
+}
+
+int QmlSettings::vehicleToggleKey() const
+{
+    return settings->GetVehicleToggleKey();
+}
+
+void QmlSettings::setVehicleToggleKey(int input)
+{
+    settings->SetVehicleToggleKey(input);
+    emit vehicleToggleKeyChanged();
+}
+
+QString QmlSettings::vehicleToggleKeyName() const
+{
+    return Settings::KeybindInputToString(settings->GetVehicleToggleKey());
+}
+
+QVariantList QmlSettings::keybinds(int profile) const
+{
+    QVariantList out;
+    auto key_map = settings->GetControllerMapping(profile);
+    for (auto it = key_map.cbegin(); it != key_map.cend(); ++it) {
+        QVariantMap m;
+        m["buttonName"] = Settings::GetChiakiControllerButtonName(it.key());
+        m["buttonValue"] = it.key();
+        m["keyName"] = Settings::KeybindInputToString(it.value());
+        out.append(m);
+    }
+    return out;
+}
+
+int QmlSettings::mouseInputCode(int qt_mouse_button) const
+{
+    return Settings::KeybindInputFromMouseButton(static_cast<Qt::MouseButton>(qt_mouse_button));
+}
+
+int QmlSettings::wheelInputCode(bool up) const
+{
+    return up ? KEYBIND_INPUT_WHEEL_UP : KEYBIND_INPUT_WHEEL_DOWN;
+}
+
+QString QmlSettings::inputName(int input) const
+{
+    return Settings::KeybindInputToString(input);
+}
+
 bool QmlSettings::dpadTouchEnabled() const
 {
     return settings->GetDpadTouchEnabled();
@@ -1676,9 +1754,9 @@ QString QmlSettings::logDirectory() const
     return GetLogBaseDir();
 }
 
-void QmlSettings::clearKeyMapping()
+void QmlSettings::clearKeyMapping(int profile)
 {
-    settings->ClearKeyMapping();
+    settings->ClearKeyMapping(profile);
     emit controllerMappingChanged();
 }
 
@@ -1755,7 +1833,7 @@ QVariantList QmlSettings::controllerMapping() const
         QVariantMap m;
         m["buttonName"] = Settings::GetChiakiControllerButtonName(it.key());
         m["buttonValue"] = it.key();
-        m["keyName"] = QKeySequence(it.value()).toString();
+        m["keyName"] = Settings::KeybindInputToString(it.value());
         out.append(m);
     }
     return out;
@@ -1861,12 +1939,11 @@ void QmlSettings::refreshAudioDevices()
     }));
 }
 
-QString QmlSettings::changeControllerKey(int button, int key)
+QString QmlSettings::changeControllerKey(int button, int key, int profile)
 {
-    Qt::Key qt_key = Qt::Key(key);
-    settings->SetControllerButtonMapping(button, qt_key);
+    settings->SetControllerButtonMapping(button, key, profile);
     emit controllerMappingChanged(); // Refresh the list, otherwise it still holds the old mapping and "Reset All Keys" may not update it
-    return QKeySequence(qt_key).toString();
+    return Settings::KeybindInputToString(key);
 }
 
 void QmlSettings::setSettings(Settings *new_settings)
@@ -1948,6 +2025,8 @@ void QmlSettings::refreshAllKeys()
     emit psnAccountIdChanged();
     emit mouseTouchEnabledChanged();
     emit keyboardEnabledChanged();
+    emit mouseLookChanged();
+    emit vehicleToggleKeyChanged();
     emit dpadTouchEnabledChanged();
     emit iDROnFECFailureEnabledChanged();
     emit dpadTouchIncrementChanged();

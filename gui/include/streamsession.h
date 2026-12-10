@@ -35,6 +35,9 @@
 #include <QObject>
 #include <QImage>
 #include <QMouseEvent>
+#include <QWheelEvent>
+#include <QKeyEvent>
+#include <QSet>
 #include <QMutex>
 #include <QTimer>
 #include <QQueue>
@@ -70,7 +73,8 @@ class SdeckHapticsWorker;
 	struct StreamSessionConnectInfo
 	{
 		Settings *settings;
-		QMap<Qt::Key, int> key_map;
+		QMap<int, int> key_map;
+		QMap<int, int> key_map_vehicle;
 		Decoder decoder;
 		QString hw_decoder;
 		AVBufferRef *hw_device_ctx;
@@ -159,6 +163,7 @@ class StreamSession : public QObject
 	Q_PROPERTY(bool muted READ GetMuted WRITE SetMuted NOTIFY MutedChanged)
 	Q_PROPERTY(bool cantDisplay READ GetCantDisplay NOTIFY CantDisplayChanged)
 	Q_PROPERTY(int framesLost READ GetFramesLost NOTIFY FramesLostChanged)
+	Q_PROPERTY(bool vehicleMode READ GetVehicleMode WRITE SetVehicleMode NOTIFY VehicleModeChanged)
 
 	private:
 		SessionLog log;
@@ -293,8 +298,28 @@ class StreamSession : public QObject
 		bool mic_ring_drain_queued = false;
 		bool mic_ring_overflow_logged = false;
 		QAtomicInteger<bool> mic_active = true;
-		QMap<Qt::Key, int> key_map;
+		QMap<int, int> key_map;
+		QMap<int, int> key_map_vehicle;
 		QElapsedTimer connect_timer;
+
+		// Keyboard & mouse controls
+		Settings *keybind_settings = nullptr;
+		bool vehicle_mode = false;
+		int vehicle_toggle_key = 0;
+		QSet<int> held_outputs;
+		QSet<int> held_inputs;
+		uint32_t mouse_touch_buttons = 0;
+		bool mouse_look_enabled = false;
+		int mouse_look_sensitivity = 35;
+		bool mouse_look_invert_y = false;
+		double mouse_accum_x = 0.0, mouse_accum_y = 0.0;
+		int16_t mouse_right_x = 0, mouse_right_y = 0;
+		int mouse_idle_ticks = 0;
+		QTimer *mouse_look_timer = nullptr;
+
+		void UpdateKeyboardState();
+		bool SetBindingInput(int input, bool pressed);
+		void MouseLookTick();
 
 		void StartAudioOutDrainThread();
 		void StopAudioOutDrainThread();
@@ -371,6 +396,16 @@ class StreamSession : public QObject
 		void HandleMouseReleaseEvent(QMouseEvent *event);
 		void HandleMousePressEvent(QMouseEvent *event);
 		void HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal height);
+		void HandleMouseWheelEvent(QWheelEvent *event);
+		void HandleMouseLookDelta(qreal dx, qreal dy);
+		bool KeyboardControlsEnabled() const { return keyboard_controller_enabled; }
+		bool MouseLookActive() const { return keyboard_controller_enabled && mouse_look_enabled; }
+		bool IsKeybindInputBound(int input) const;
+		bool GetVehicleMode() const { return vehicle_mode; }
+		void SetVehicleMode(bool enabled);
+		void ReloadKeybinds();
+		void ResetKeyboardInput();
+		void ReleaseKeyboardInput() { ResetKeyboardInput(); SendFeedbackState(); }
 #if CHIAKI_GUI_ENABLE_SPEEX
 		bool ProcessMicFrame(int16_t *echo_buf);
 #endif
@@ -378,7 +413,7 @@ class StreamSession : public QObject
 		void DrainMicRingBuffer();
 		void ReadMic(const QByteArray &micdata);
 
-		void BlockInput(bool block) { input_block = block ? 1 : 2; SendFeedbackState(); }
+		void BlockInput(bool block) { if (block) ResetKeyboardInput(); input_block = block ? 1 : 2; SendFeedbackState(); }
 
 	signals:
 		void FfmpegFrameAvailable();
@@ -397,6 +432,7 @@ class StreamSession : public QObject
 		void AveragePacketLossChanged();
 		void FramesLostChanged();
 		void MutedChanged();
+		void VehicleModeChanged();
 		void CantDisplayChanged(bool cant_display);
 		void FecFailure();
 

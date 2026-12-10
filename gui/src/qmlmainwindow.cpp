@@ -1,4 +1,7 @@
 #include "qmlmainwindow.h"
+#ifdef Q_OS_MACOS
+#include "macMouseWarp.h"
+#endif
 #include "qmlbackend.h"
 #include "qmlsvgprovider.h"
 #include "chiaki/log.h"
@@ -27,6 +30,8 @@ extern "C" {
 #include <QElapsedTimer>
 #include <QThread>
 #include <QShortcut>
+#include <QCursor>
+#include <QWheelEvent>
 #include <QStandardPaths>
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -2760,6 +2765,7 @@ void QmlMainWindow::grabInput()
     grab_input++;
     if (session)
         session->BlockInput(grab_input);
+    updateMouseLookCapture();
 }
 
 void QmlMainWindow::releaseInput()
@@ -2771,6 +2777,46 @@ void QmlMainWindow::releaseInput()
         setCursor(Qt::BlankCursor);
     if (session)
         session->BlockInput(grab_input);
+    updateMouseLookCapture();
+}
+
+bool QmlMainWindow::mouseLookWanted() const
+{
+    return session && !grab_input && has_video && isActive() && session->MouseLookActive();
+}
+
+void QmlMainWindow::warpCursorToCenter()
+{
+    const QPoint center = mapToGlobal(QPoint(width() / 2, height() / 2));
+    mouse_look_center = QPointF(center);
+#ifdef Q_OS_MACOS
+    chiakiMacWarpMouse(center.x(), center.y());
+#else
+    QCursor::setPos(screen(), center);
+#endif
+}
+
+void QmlMainWindow::restoreStreamCursor()
+{
+    if (!grab_input && has_video && settings->GetHideCursor())
+        setCursor(Qt::BlankCursor);
+    else
+        setCursor(Qt::ArrowCursor);
+}
+
+void QmlMainWindow::updateMouseLookCapture()
+{
+    const bool wanted = mouseLookWanted();
+    if (wanted == mouse_look_captured)
+        return;
+    mouse_look_captured = wanted;
+    if (wanted) {
+        // Hide the pointer and keep it pinned to the middle of the window; movement becomes camera input
+        setCursor(Qt::BlankCursor);
+        warpCursorToCenter();
+    } else {
+        restoreStreamCursor();
+    }
 }
 
 void QmlMainWindow::requestOverlayUpdate()
@@ -5165,6 +5211,7 @@ renderer_backend_ready:
         stream_session_active.storeRelease(s ? 1 : 0);
         startup_video_visible_generation.fetchAndAddRelaxed(1);
         grab_input = 0;
+        mouse_look_captured = false;
         if (session)
             session->BlockInput(0);
         // Only drain at session end (teardown): prevents frame_mix use-after-free.
@@ -5853,6 +5900,7 @@ void QmlMainWindow::completeStartupVideoVisibility(quint64 generation)
     startup_first_real_frame_queued_pending_visibility.storeRelease(0);
     if (!grab_input && settings->GetHideCursor())
         setCursor(Qt::BlankCursor);
+    updateMouseLookCapture();
     emit hasVideoChanged();
     startup_video_visible_refresh_pending.storeRelease(1);
     armQuickNeedSync("completeStartupVideoVisibility");
@@ -7651,6 +7699,12 @@ bool QmlMainWindow::handleShortcut(QKeyEvent *event)
 {
     if (event->modifiers() == Qt::NoModifier) {
         switch (event->key()) {
+        case Qt::Key_F1:
+            if (session && !grab_input) {
+                emit keybindMenuRequested();
+                return true;
+            }
+            break;
         case Qt::Key_F11:
             if (windowState() != Qt::WindowFullScreen)
                 fullscreenTime();
@@ -7663,6 +7717,11 @@ bool QmlMainWindow::handleShortcut(QKeyEvent *event)
     }
 
     if (!event->modifiers().testFlag(Qt::ControlModifier))
+        return false;
+
+    // When Ctrl is bound as a controller button (e.g. crouch), let Ctrl+key reach the game instead of
+    // triggering window shortcuts. The stream menu stays reachable with F1 / the controller shortcut.
+    if (session && !grab_input && session->KeyboardControlsEnabled() && session->IsKeybindInputBound(Qt::Key_Control))
         return false;
 
     switch (event->key()) {
@@ -7710,6 +7769,16 @@ bool QmlMainWindow::event(QEvent *event)
         if (static_cast<QMouseEvent*>(event)->source() != Qt::MouseEventNotSynthesized)
             return true;
         if (session && !grab_input) {
+            if (!mouse_look_captured && mouseLookWanted())
+                updateMouseLookCapture();
+            if (mouse_look_captured && event->type() == QEvent::MouseMove) {
+                const QPointF delta = static_cast<QMouseEvent*>(event)->globalPosition() - mouse_look_center;
+                if (!delta.isNull()) {
+                    session->HandleMouseLookDelta(delta.x(), delta.y());
+                    warpCursorToCenter();
+                }
+                return true;
+            }
             if (event->type() == QEvent::MouseMove)
                 session->HandleMouseMoveEvent(static_cast<QMouseEvent*>(event), width(), height());
             else if (event->type() == QEvent::MouseButtonPress)
@@ -7720,7 +7789,27 @@ bool QmlMainWindow::event(QEvent *event)
         }
         QGuiApplication::sendEvent(quick_window, event);
         break;
+    case QEvent::Wheel:
+        if (session && !grab_input && session->KeyboardControlsEnabled()) {
+            session->HandleMouseWheelEvent(static_cast<QWheelEvent*>(event));
+            return true;
+        }
+        break;
+    case QEvent::FocusOut:
+        // Don't leave keys stuck down or the pointer trapped when switching apps
+        if (session)
+            session->ReleaseKeyboardInput();
+        if (mouse_look_captured) {
+            mouse_look_captured = false;
+            restoreStreamCursor();
+        }
+        break;
+    case QEvent::FocusIn:
+        updateMouseLookCapture();
+        break;
     case QEvent::MouseButtonDblClick:
+        if (mouse_look_captured)
+            break;
         if(!settings->GetFullscreenDoubleClickEnabled())
             break;
         if (session && !grab_input) {

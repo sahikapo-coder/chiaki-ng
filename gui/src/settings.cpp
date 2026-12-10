@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QUrl>
 #include <QKeySequence>
+#include <algorithm>
 #include <QCoreApplication>
 
 #include <chiaki/config.h>
@@ -985,6 +986,49 @@ bool Settings::GetKeyboardEnabled() const
 void Settings::SetKeyboardEnabled(bool enabled)
 {
 	settings.setValue("settings/keyboard_enabled", enabled);
+	emit KeybindsUpdated();
+}
+
+bool Settings::GetMouseLookEnabled() const
+{
+	return settings.value("settings/mouse_look_enabled", true).toBool();
+}
+void Settings::SetMouseLookEnabled(bool enabled)
+{
+	settings.setValue("settings/mouse_look_enabled", enabled);
+	emit KeybindsUpdated();
+}
+
+int Settings::GetMouseLookSensitivity() const
+{
+	return std::clamp(settings.value("settings/mouse_look_sensitivity", 35).toInt(), 1, 100);
+}
+void Settings::SetMouseLookSensitivity(int sensitivity)
+{
+	settings.setValue("settings/mouse_look_sensitivity", std::clamp(sensitivity, 1, 100));
+	emit KeybindsUpdated();
+}
+
+bool Settings::GetMouseLookInvertY() const
+{
+	return settings.value("settings/mouse_look_invert_y", false).toBool();
+}
+void Settings::SetMouseLookInvertY(bool invert)
+{
+	settings.setValue("settings/mouse_look_invert_y", invert);
+	emit KeybindsUpdated();
+}
+
+int Settings::GetVehicleToggleKey() const
+{
+	if(!settings.contains("settings/vehicle_toggle_key"))
+		return Qt::Key_X;
+	return KeybindInputFromString(settings.value("settings/vehicle_toggle_key").toString());
+}
+void Settings::SetVehicleToggleKey(int input)
+{
+	settings.setValue("settings/vehicle_toggle_key", KeybindInputToString(input));
+	emit KeybindsUpdated();
 }
 
 bool Settings::GetMouseTouchEnabled() const
@@ -2397,106 +2441,206 @@ QString Settings::GetChiakiControllerButtonName(int button)
 	}
 }
 
-void Settings::SetControllerButtonMapping(int chiaki_button, Qt::Key key)
+static const char *KeybindProfileGroup(int profile)
 {
-	auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
-	settings.setValue("keymap/" + button_name, QKeySequence(key).toString());
+	return profile == KEYBIND_PROFILE_VEHICLE ? "keymap_vehicle/" : "keymap/";
 }
 
-QMap<int, Qt::Key> Settings::GetControllerMapping()
+QString Settings::KeybindInputToString(int input)
 {
-	// Initialize with default values
-	QMap<int, Qt::Key> result =
+	switch(input)
 	{
-		{CHIAKI_CONTROLLER_BUTTON_CROSS     , Qt::Key::Key_Return},
-		{CHIAKI_CONTROLLER_BUTTON_MOON      , Qt::Key::Key_Backspace},
-		{CHIAKI_CONTROLLER_BUTTON_BOX       , Qt::Key::Key_Backslash},
-		{CHIAKI_CONTROLLER_BUTTON_PYRAMID   , Qt::Key::Key_C},
-		{CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT , Qt::Key::Key_Left},
-		{CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT, Qt::Key::Key_Right},
-		{CHIAKI_CONTROLLER_BUTTON_DPAD_UP   , Qt::Key::Key_Up},
-		{CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN , Qt::Key::Key_Down},
-		{CHIAKI_CONTROLLER_BUTTON_L1        , Qt::Key::Key_2},
-		{CHIAKI_CONTROLLER_BUTTON_R1        , Qt::Key::Key_3},
-		{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key::Key_5},
-		{CHIAKI_CONTROLLER_BUTTON_R3        , Qt::Key::Key_6},
-		{CHIAKI_CONTROLLER_BUTTON_OPTIONS   , Qt::Key::Key_O},
-		{CHIAKI_CONTROLLER_BUTTON_SHARE     , Qt::Key::Key_F},
-		{CHIAKI_CONTROLLER_BUTTON_TOUCHPAD  , Qt::Key::Key_T},
-		{CHIAKI_CONTROLLER_BUTTON_PS        , Qt::Key::Key_Escape},
-		{CHIAKI_CONTROLLER_ANALOG_BUTTON_L2 , Qt::Key::Key_1},
-		{CHIAKI_CONTROLLER_ANALOG_BUTTON_R2 , Qt::Key::Key_4},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP)   , Qt::Key::Key_BracketRight},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN) , Qt::Key::Key_BracketLeft},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP)   , Qt::Key::Key_Insert},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN) , Qt::Key::Key_Delete},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_UP)  , Qt::Key::Key_Equal},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_DOWN), Qt::Key::Key_Minus},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_UP)  , Qt::Key::Key_PageUp},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_DOWN), Qt::Key::Key_PageDown}
-	};
+		case KEYBIND_INPUT_NONE: return QString();
+		case KEYBIND_INPUT_MOUSE_LEFT: return QStringLiteral("Mouse Left");
+		case KEYBIND_INPUT_MOUSE_RIGHT: return QStringLiteral("Mouse Right");
+		case KEYBIND_INPUT_MOUSE_MIDDLE: return QStringLiteral("Mouse Middle");
+		case KEYBIND_INPUT_MOUSE_BACK: return QStringLiteral("Mouse Back");
+		case KEYBIND_INPUT_MOUSE_FORWARD: return QStringLiteral("Mouse Forward");
+		case KEYBIND_INPUT_WHEEL_UP: return QStringLiteral("Wheel Up");
+		case KEYBIND_INPUT_WHEEL_DOWN: return QStringLiteral("Wheel Down");
+		default: break;
+	}
+	return QKeySequence(Qt::Key(input)).toString(QKeySequence::PortableText);
+}
 
-	// Then fill in from settings
-	auto chiaki_buttons = result.keys();
-	for(auto chiaki_button : chiaki_buttons)
+int Settings::KeybindInputFromString(const QString &str)
+{
+	static const QMap<QString, int> mouse_names = {
+		{QStringLiteral("Mouse Left"), KEYBIND_INPUT_MOUSE_LEFT},
+		{QStringLiteral("Mouse Right"), KEYBIND_INPUT_MOUSE_RIGHT},
+		{QStringLiteral("Mouse Middle"), KEYBIND_INPUT_MOUSE_MIDDLE},
+		{QStringLiteral("Mouse Back"), KEYBIND_INPUT_MOUSE_BACK},
+		{QStringLiteral("Mouse Forward"), KEYBIND_INPUT_MOUSE_FORWARD},
+		{QStringLiteral("Wheel Up"), KEYBIND_INPUT_WHEEL_UP},
+		{QStringLiteral("Wheel Down"), KEYBIND_INPUT_WHEEL_DOWN},
+	};
+	if(str.isEmpty())
+		return KEYBIND_INPUT_NONE;
+	if(mouse_names.contains(str))
+		return mouse_names.value(str);
+	QKeySequence seq(str, QKeySequence::PortableText);
+	if(seq.isEmpty())
+		return KEYBIND_INPUT_NONE;
+	return seq[0].key();
+}
+
+int Settings::KeybindInputFromMouseButton(Qt::MouseButton button)
+{
+	switch(button)
 	{
-		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
-		if(settings.contains("keymap/" + button_name))
-			result[static_cast<int>(chiaki_button)] = QKeySequence(settings.value("keymap/" + button_name).toString())[0].key();
+		case Qt::LeftButton: return KEYBIND_INPUT_MOUSE_LEFT;
+		case Qt::RightButton: return KEYBIND_INPUT_MOUSE_RIGHT;
+		case Qt::MiddleButton: return KEYBIND_INPUT_MOUSE_MIDDLE;
+		case Qt::BackButton: return KEYBIND_INPUT_MOUSE_BACK;
+		case Qt::ForwardButton: return KEYBIND_INPUT_MOUSE_FORWARD;
+		default: return KEYBIND_INPUT_NONE;
+	}
+}
+
+#ifdef Q_OS_MACOS
+// On macOS Qt reports the physical Control key as Key_Meta (Key_Control is Command).
+#define KEYBIND_CTRL_KEY Qt::Key_Meta
+#else
+#define KEYBIND_CTRL_KEY Qt::Key_Control
+#endif
+
+QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
+{
+	// Based on the GTA 6 default PS5 layout, mapped onto the classic GTA PC keys.
+	const int LX_RIGHT = static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP);
+	const int LX_LEFT = static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN);
+	const int LY_UP = static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP);
+	const int LY_DOWN = static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN);
+	const int RX_RIGHT = static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_UP);
+	const int RX_LEFT = static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_DOWN);
+	const int RY_UP = static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_UP);
+	const int RY_DOWN = static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_DOWN);
+
+	if(profile == KEYBIND_PROFILE_VEHICLE)
+	{
+		return {
+			{CHIAKI_CONTROLLER_ANALOG_BUTTON_R2 , Qt::Key_W},                // Accelerate
+			{CHIAKI_CONTROLLER_ANALOG_BUTTON_L2 , Qt::Key_S},                // Brake / Reverse
+			{LX_LEFT                            , Qt::Key_A},                // Steer left
+			{LX_RIGHT                           , Qt::Key_D},                // Steer right
+			{LY_UP                              , Qt::Key_Home},             // Lean forward
+			{LY_DOWN                            , Qt::Key_End},              // Lean back
+			{CHIAKI_CONTROLLER_BUTTON_CROSS     , Qt::Key_Space},            // Handbrake
+			{CHIAKI_CONTROLLER_BUTTON_PYRAMID   , Qt::Key_F},                // Exit vehicle
+			{CHIAKI_CONTROLLER_BUTTON_MOON      , Qt::Key_H},                // Headlights / Duck
+			{CHIAKI_CONTROLLER_BUTTON_BOX       , Qt::Key_R},                // Melee
+			{CHIAKI_CONTROLLER_BUTTON_R1        , KEYBIND_INPUT_MOUSE_LEFT}, // Shoot
+			{CHIAKI_CONTROLLER_BUTTON_L1        , Qt::Key_Tab},              // Holster / Loadout
+			{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key_E},                // Horn / Nitrous
+			{CHIAKI_CONTROLLER_BUTTON_R3        , Qt::Key_C},                // Look behind
+			{CHIAKI_CONTROLLER_BUTTON_DPAD_UP   , Qt::Key_Up},               // Phone
+			{CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN , Qt::Key_Down},             // Objective / Minimap
+			{CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT , Qt::Key_Left},             // Indicate left
+			{CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT, Qt::Key_Right},            // Indicate right
+			{CHIAKI_CONTROLLER_BUTTON_TOUCHPAD  , Qt::Key_M},                // Map
+			{CHIAKI_CONTROLLER_BUTTON_OPTIONS   , Qt::Key_P},                // Pause
+			{CHIAKI_CONTROLLER_BUTTON_SHARE     , Qt::Key_F12},              // Create
+			{CHIAKI_CONTROLLER_BUTTON_PS        , Qt::Key_F10},              // PS button
+			{RX_LEFT                            , Qt::Key_J},                // Camera (keys)
+			{RX_RIGHT                           , Qt::Key_L},
+			{RY_UP                              , Qt::Key_I},
+			{RY_DOWN                            , Qt::Key_K},
+		};
 	}
 
+	return {
+		{LY_UP                              , Qt::Key_W},                 // Move
+		{LY_DOWN                            , Qt::Key_S},
+		{LX_LEFT                            , Qt::Key_A},
+		{LX_RIGHT                           , Qt::Key_D},
+		{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key_Shift},             // Run
+		{CHIAKI_CONTROLLER_BUTTON_CROSS     , Qt::Key_Space},             // Jump / Climb
+		{CHIAKI_CONTROLLER_BUTTON_PYRAMID   , Qt::Key_F},                 // Interact / Enter vehicle
+		{CHIAKI_CONTROLLER_BUTTON_BOX       , Qt::Key_R},                 // Melee
+		{CHIAKI_CONTROLLER_BUTTON_MOON      , KEYBIND_CTRL_KEY},          // Crouch (hold: rest)
+		{CHIAKI_CONTROLLER_BUTTON_R1        , Qt::Key_Q},                 // Cover
+		{CHIAKI_CONTROLLER_ANALOG_BUTTON_R2 , KEYBIND_INPUT_MOUSE_LEFT},  // Shoot
+		{CHIAKI_CONTROLLER_ANALOG_BUTTON_L2 , KEYBIND_INPUT_MOUSE_RIGHT}, // Aim
+		{CHIAKI_CONTROLLER_BUTTON_L1        , Qt::Key_Tab},               // Holster / Loadout
+		{CHIAKI_CONTROLLER_BUTTON_R3        , Qt::Key_C},                 // Look behind / Zoom
+		{CHIAKI_CONTROLLER_BUTTON_DPAD_UP   , Qt::Key_Up},                // Phone
+		{CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN , Qt::Key_Down},              // Objective / Minimap
+		{CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT , Qt::Key_Left},              // Radio
+		{CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT, Qt::Key_Right},             // Detonate / Partner menu
+		{CHIAKI_CONTROLLER_BUTTON_TOUCHPAD  , Qt::Key_M},                 // Map
+		{CHIAKI_CONTROLLER_BUTTON_OPTIONS   , Qt::Key_P},                 // Pause
+		{CHIAKI_CONTROLLER_BUTTON_SHARE     , Qt::Key_F12},               // Create
+		{CHIAKI_CONTROLLER_BUTTON_PS        , Qt::Key_F10},               // PS button
+		{RX_LEFT                            , Qt::Key_J},                 // Camera (keys)
+		{RX_RIGHT                           , Qt::Key_L},
+		{RY_UP                              , Qt::Key_I},
+		{RY_DOWN                            , Qt::Key_K},
+	};
+}
+
+void Settings::SetControllerButtonMapping(int chiaki_button, int input, int profile)
+{
+	if(profile == KEYBIND_PROFILE_ON_FOOT && settings.value("settings/keymap_version", 0).toInt() < 2)
+	{
+		// First edit with the new layout: drop bindings saved for the old default layout.
+		ClearKeyMapping(KEYBIND_PROFILE_ON_FOOT);
+		settings.setValue("settings/keymap_version", 2);
+	}
+	auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
+	const QString group = QString::fromLatin1(KeybindProfileGroup(profile));
+	// An input can only drive one button per profile: unbind it from any other button first.
+	if(input != KEYBIND_INPUT_NONE)
+	{
+		auto current = GetControllerMapping(profile);
+		for(auto it = current.cbegin(); it != current.cend(); ++it)
+		{
+			if(it.key() != chiaki_button && it.value() == input)
+			{
+				auto other = GetChiakiControllerButtonName(it.key()).replace(' ', '_').toLower();
+				settings.setValue(group + other, QString());
+			}
+		}
+	}
+	settings.setValue(group + button_name, KeybindInputToString(input));
+	emit KeybindsUpdated();
+}
+
+QMap<int, int> Settings::GetControllerMapping(int profile)
+{
+	QMap<int, int> result = GetDefaultControllerMapping(profile);
+	const QString group = QString::fromLatin1(KeybindProfileGroup(profile));
+	// Older chiaki-ng versions stored a different default layout under keymap/; ignore that unless the
+	// user changed it with this version (marked by keymap_version).
+	if(profile == KEYBIND_PROFILE_ON_FOOT && settings.value("settings/keymap_version", 0).toInt() < 2)
+		return result;
+	for(auto chiaki_button : result.keys())
+	{
+		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
+		if(settings.contains(group + button_name))
+			result[chiaki_button] = KeybindInputFromString(settings.value(group + button_name).toString());
+	}
 	return result;
 }
 
-void Settings::ClearKeyMapping()
+void Settings::ClearKeyMapping(int profile)
 {
-	// Initialize with default values
-	QMap<int, Qt::Key> result =
-	{
-		{CHIAKI_CONTROLLER_BUTTON_CROSS     , Qt::Key::Key_Return},
-		{CHIAKI_CONTROLLER_BUTTON_MOON      , Qt::Key::Key_Backspace},
-		{CHIAKI_CONTROLLER_BUTTON_BOX       , Qt::Key::Key_Backslash},
-		{CHIAKI_CONTROLLER_BUTTON_PYRAMID   , Qt::Key::Key_C},
-		{CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT , Qt::Key::Key_Left},
-		{CHIAKI_CONTROLLER_BUTTON_DPAD_RIGHT, Qt::Key::Key_Right},
-		{CHIAKI_CONTROLLER_BUTTON_DPAD_UP   , Qt::Key::Key_Up},
-		{CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN , Qt::Key::Key_Down},
-		{CHIAKI_CONTROLLER_BUTTON_L1        , Qt::Key::Key_2},
-		{CHIAKI_CONTROLLER_BUTTON_R1        , Qt::Key::Key_3},
-		{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key::Key_5},
-		{CHIAKI_CONTROLLER_BUTTON_R3        , Qt::Key::Key_6},
-		{CHIAKI_CONTROLLER_BUTTON_OPTIONS   , Qt::Key::Key_O},
-		{CHIAKI_CONTROLLER_BUTTON_SHARE     , Qt::Key::Key_F},
-		{CHIAKI_CONTROLLER_BUTTON_TOUCHPAD  , Qt::Key::Key_T},
-		{CHIAKI_CONTROLLER_BUTTON_PS        , Qt::Key::Key_Escape},
-		{CHIAKI_CONTROLLER_ANALOG_BUTTON_L2 , Qt::Key::Key_1},
-		{CHIAKI_CONTROLLER_ANALOG_BUTTON_R2 , Qt::Key::Key_4},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP)   , Qt::Key::Key_BracketRight},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN) , Qt::Key::Key_BracketLeft},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP)   , Qt::Key::Key_Insert},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN) , Qt::Key::Key_Delete},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_UP)  , Qt::Key::Key_Equal},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_DOWN), Qt::Key::Key_Minus},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_UP)  , Qt::Key::Key_PageUp},
-		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_DOWN), Qt::Key::Key_PageDown}
-	};
-
-	// Then fill in from settings
-	auto chiaki_buttons = result.keys();
-	for(auto chiaki_button : chiaki_buttons)
+	const QString group = QString::fromLatin1(KeybindProfileGroup(profile));
+	for(auto chiaki_button : GetDefaultControllerMapping(profile).keys())
 	{
 		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
-		if(settings.contains("keymap/" + button_name))
-			settings.remove("keymap/" + button_name);
+		settings.remove(group + button_name);
 	}
+	emit KeybindsUpdated();
 }
 
-QMap<Qt::Key, int> Settings::GetControllerMappingForDecoding()
+QMap<int, int> Settings::GetControllerMappingForDecoding(int profile)
 {
-	auto map = GetControllerMapping();
-	QMap<Qt::Key, int> result;
+	auto map = GetControllerMapping(profile);
+	QMap<int, int> result;
 	for(auto it = map.begin(); it != map.end(); ++it)
 	{
+		if(it.value() == KEYBIND_INPUT_NONE)
+			continue;
 		result[it.value()] = it.key();
 	}
 	return result;

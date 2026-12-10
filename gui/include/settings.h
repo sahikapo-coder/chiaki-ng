@@ -30,6 +30,27 @@ enum class ControllerButtonExt
 	MISC1 = (1 << 30),
 };
 
+// Keyboard/mouse binding inputs. Keyboard keys use their Qt::Key value;
+// mouse buttons and the wheel are encoded above the Qt::Key range.
+enum KeybindInput : int
+{
+	KEYBIND_INPUT_NONE = 0,
+	KEYBIND_INPUT_MOUSE_BASE = 0x7E000000,
+	KEYBIND_INPUT_MOUSE_LEFT = KEYBIND_INPUT_MOUSE_BASE | 0x1,
+	KEYBIND_INPUT_MOUSE_RIGHT = KEYBIND_INPUT_MOUSE_BASE | 0x2,
+	KEYBIND_INPUT_MOUSE_MIDDLE = KEYBIND_INPUT_MOUSE_BASE | 0x4,
+	KEYBIND_INPUT_MOUSE_BACK = KEYBIND_INPUT_MOUSE_BASE | 0x8,
+	KEYBIND_INPUT_MOUSE_FORWARD = KEYBIND_INPUT_MOUSE_BASE | 0x10,
+	KEYBIND_INPUT_WHEEL_UP = KEYBIND_INPUT_MOUSE_BASE | 0x1000,
+	KEYBIND_INPUT_WHEEL_DOWN = KEYBIND_INPUT_MOUSE_BASE | 0x2000,
+};
+
+enum KeybindProfile : int
+{
+	KEYBIND_PROFILE_ON_FOOT = 0,
+	KEYBIND_PROFILE_VEHICLE = 1,
+};
+
 enum class RumbleHapticsIntensity
 {
 	Off,
@@ -443,6 +464,18 @@ class Settings : public QObject
 		bool GetMouseTouchEnabled() const;
 		void SetMouseTouchEnabled(bool enabled);
 
+		bool GetMouseLookEnabled() const;
+		void SetMouseLookEnabled(bool enabled);
+
+		int GetMouseLookSensitivity() const;
+		void SetMouseLookSensitivity(int sensitivity);
+
+		bool GetMouseLookInvertY() const;
+		void SetMouseLookInvertY(bool invert);
+
+		int GetVehicleToggleKey() const;
+		void SetVehicleToggleKey(int input);
+
 		bool GetDpadTouchEnabled() const;
 		void SetDpadTouchEnabled(bool enabled);
 
@@ -482,7 +515,7 @@ class Settings : public QObject
 		void SetPsnAccountId(QString account_id);
 
 		QString GetTimeFormat() const     { return time_format; }
-		void ClearKeyMapping();
+		void ClearKeyMapping(int profile = KEYBIND_PROFILE_ON_FOOT);
 
 #if CHIAKI_GUI_ENABLE_SPEEX
 		bool GetSpeechProcessingEnabled() const;
@@ -732,15 +765,20 @@ class Settings : public QObject
 		void RemoveControllerMapping(const QString &vidpid);
 
 		static QString GetChiakiControllerButtonName(int);
-		void SetControllerButtonMapping(int, Qt::Key);
-		QMap<int, Qt::Key> GetControllerMapping();
-		QMap<Qt::Key, int> GetControllerMappingForDecoding();
+		static QString KeybindInputToString(int input);
+		static int KeybindInputFromString(const QString &str);
+		static int KeybindInputFromMouseButton(Qt::MouseButton button);
+		static QMap<int, int> GetDefaultControllerMapping(int profile);
+		void SetControllerButtonMapping(int chiaki_button, int input, int profile = KEYBIND_PROFILE_ON_FOOT);
+		QMap<int, int> GetControllerMapping(int profile = KEYBIND_PROFILE_ON_FOOT);
+		QMap<int, int> GetControllerMappingForDecoding(int profile = KEYBIND_PROFILE_ON_FOOT);
 
 	signals:
 		void RegisteredHostsUpdated();
 		void HiddenHostsUpdated();
 		void ManualHostsUpdated();
 		void ControllerMappingsUpdated();
+		void KeybindsUpdated();
 		void CurrentProfileChanged();
 		void ProfilesUpdated();
 		void PlaceboSettingsUpdated();

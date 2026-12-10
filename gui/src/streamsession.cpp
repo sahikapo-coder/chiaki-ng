@@ -17,6 +17,7 @@
 #include <atomic>
 
 #include <algorithm>
+#include <cmath>
 
 #include <cstring>
 
@@ -26,6 +27,9 @@
 #define STEAMDECK_HAPTIC_CONNECT_DELAY_MS 1100
 #define NEW_DPAD_TOUCH_INTERVAL_MS 500
 #define DPAD_TOUCH_UPDATE_INTERVAL_MS 10
+#define MOUSE_LOOK_UPDATE_INTERVAL_MS 8
+#define MOUSE_LOOK_DEADZONE_OFFSET 6600.0 // ~20%: skip past the in-game stick deadzone
+#define MOUSE_WHEEL_PRESS_MS 80
 #define STEAMDECK_HAPTIC_PACKETS_PER_ANALYSIS 4 // send packets every interval * packets per analysis
 #define RUMBLE_HAPTICS_PACKETS_PER_RUMBLE 3
 #define STEAMDECK_HAPTIC_SAMPLING_RATE 3000
@@ -274,7 +278,8 @@ StreamSessionConnectInfo::StreamSessionConnectInfo(
 		bool stretch)
 	: settings(settings)
 {
-	key_map = settings->GetControllerMappingForDecoding();
+	key_map = settings->GetControllerMappingForDecoding(KEYBIND_PROFILE_ON_FOOT);
+	key_map_vehicle = settings->GetControllerMappingForDecoding(KEYBIND_PROFILE_VEHICLE);
 	decoder = settings->GetDecoder();
 	hw_decoder = settings->GetHardwareDecoder();
 	hw_device_ctx = nullptr;
@@ -666,6 +671,20 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 	}
 #endif
 	key_map = connect_info.key_map;
+	key_map_vehicle = connect_info.key_map_vehicle;
+	keybind_settings = connect_info.settings;
+	if(keybind_settings)
+	{
+		mouse_look_enabled = keybind_settings->GetMouseLookEnabled();
+		mouse_look_sensitivity = keybind_settings->GetMouseLookSensitivity();
+		mouse_look_invert_y = keybind_settings->GetMouseLookInvertY();
+		vehicle_toggle_key = keybind_settings->GetVehicleToggleKey();
+		connect(keybind_settings, &Settings::KeybindsUpdated, this, &StreamSession::ReloadKeybinds);
+	}
+	mouse_look_timer = new QTimer(this);
+	mouse_look_timer->setInterval(MOUSE_LOOK_UPDATE_INTERVAL_MS);
+	connect(mouse_look_timer, &QTimer::timeout, this, &StreamSession::MouseLookTick);
+	mouse_look_timer->start();
 	if (connect_info.enable_dualsense)
 	{
 		InitHaptics();
@@ -900,16 +919,40 @@ void StreamSession::GoHome()
 
 void StreamSession::HandleMousePressEvent(QMouseEvent *event)
 {
-	if(!mouse_touch_enabled)
+	// Mouse buttons bound in the keyboard & mouse layout act as controller buttons
+	if(keyboard_controller_enabled)
+	{
+		int input = Settings::KeybindInputFromMouseButton(event->button());
+		if(input != KEYBIND_INPUT_NONE && IsKeybindInputBound(input))
+		{
+			SetBindingInput(input, true);
+			SendFeedbackState();
+			return;
+		}
+	}
+	if(!mouse_touch_enabled || MouseLookActive())
 		return;
 	// left button for touchpad gestures, others => touchpad click
 	if (event->button() != Qt::MouseButton::LeftButton)
-		keyboard_state.buttons |= CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
+	{
+		mouse_touch_buttons |= CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
+		UpdateKeyboardState();
+	}
 	SendFeedbackState();
 }
 
 void StreamSession::HandleMouseReleaseEvent(QMouseEvent *event)
 {
+	if(keyboard_controller_enabled)
+	{
+		int input = Settings::KeybindInputFromMouseButton(event->button());
+		if(input != KEYBIND_INPUT_NONE && held_inputs.contains(input))
+		{
+			SetBindingInput(input, false);
+			SendFeedbackState();
+			return;
+		}
+	}
 	if(!mouse_touch_enabled)
 		return;
 	// left button => end of touchpad gesture
@@ -921,13 +964,15 @@ void StreamSession::HandleMouseReleaseEvent(QMouseEvent *event)
 			mouse_touch_id = -1;
 		}
 	}
-	keyboard_state.buttons &= ~CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
+	mouse_touch_buttons &= ~CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
+	UpdateKeyboardState();
 	SendFeedbackState();
 }
 
 void StreamSession::HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal height)
 {
-	if(!mouse_touch_enabled)
+	// With mouse look on, the window turns movement into deltas (HandleMouseLookDelta)
+	if(!mouse_touch_enabled || MouseLookActive())
 		return;
 	// left button with move => touchpad gesture, otherwise ignore
 	if (event->buttons() == Qt::LeftButton)
@@ -945,125 +990,195 @@ void StreamSession::HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal 
 	SendFeedbackState();
 }
 
+void StreamSession::HandleMouseWheelEvent(QWheelEvent *event)
+{
+	if(!keyboard_controller_enabled)
+		return;
+	int dy = event->angleDelta().y();
+	if(dy == 0)
+		return;
+	int input = dy > 0 ? KEYBIND_INPUT_WHEEL_UP : KEYBIND_INPUT_WHEEL_DOWN;
+	if(!IsKeybindInputBound(input) || held_inputs.contains(input))
+		return;
+	// A wheel notch is a short button tap
+	SetBindingInput(input, true);
+	SendFeedbackState();
+	QTimer::singleShot(MOUSE_WHEEL_PRESS_MS, this, [this, input]() {
+		if(held_inputs.contains(input))
+		{
+			SetBindingInput(input, false);
+			SendFeedbackState();
+		}
+	});
+}
+
+void StreamSession::HandleMouseLookDelta(qreal dx, qreal dy)
+{
+	if(!MouseLookActive())
+		return;
+	mouse_accum_x += dx;
+	mouse_accum_y += dy;
+}
+
+void StreamSession::MouseLookTick()
+{
+	if(!MouseLookActive())
+	{
+		if(mouse_right_x || mouse_right_y)
+		{
+			mouse_right_x = mouse_right_y = 0;
+			UpdateKeyboardState();
+			SendFeedbackState();
+		}
+		return;
+	}
+	const double dx = mouse_accum_x;
+	const double dy = mouse_accum_y * (mouse_look_invert_y ? -1.0 : 1.0);
+	mouse_accum_x = mouse_accum_y = 0.0;
+	int16_t nx = 0, ny = 0;
+	if(dx != 0.0 || dy != 0.0)
+	{
+		mouse_idle_ticks = 0;
+		const double gain = mouse_look_sensitivity * 60.0; // stick units per pixel per tick
+		auto convert = [gain](double d) -> int16_t {
+			if(d == 0.0)
+				return 0;
+			double v = std::copysign(MOUSE_LOOK_DEADZONE_OFFSET, d) + d * gain;
+			return static_cast<int16_t>(std::clamp(v, -32767.0, 32767.0));
+		};
+		nx = convert(dx);
+		ny = convert(dy);
+	}
+	else if(++mouse_idle_ticks < 2)
+	{
+		// Mice don't report every tick; hold the last value briefly so the camera doesn't stutter
+		nx = mouse_right_x;
+		ny = mouse_right_y;
+	}
+	if(nx != mouse_right_x || ny != mouse_right_y)
+	{
+		mouse_right_x = nx;
+		mouse_right_y = ny;
+		UpdateKeyboardState();
+		SendFeedbackState();
+	}
+}
+
+bool StreamSession::IsKeybindInputBound(int input) const
+{
+	return (vehicle_mode ? key_map_vehicle : key_map).contains(input);
+}
+
+void StreamSession::SetVehicleMode(bool enabled)
+{
+	if(vehicle_mode == enabled)
+		return;
+	vehicle_mode = enabled;
+	UpdateKeyboardState();
+	SendFeedbackState();
+	emit VehicleModeChanged();
+}
+
+void StreamSession::ReloadKeybinds()
+{
+	if(!keybind_settings)
+		return;
+	key_map = keybind_settings->GetControllerMappingForDecoding(KEYBIND_PROFILE_ON_FOOT);
+	key_map_vehicle = keybind_settings->GetControllerMappingForDecoding(KEYBIND_PROFILE_VEHICLE);
+	keyboard_controller_enabled = keybind_settings->GetKeyboardEnabled();
+	mouse_look_enabled = keybind_settings->GetMouseLookEnabled();
+	mouse_look_sensitivity = keybind_settings->GetMouseLookSensitivity();
+	mouse_look_invert_y = keybind_settings->GetMouseLookInvertY();
+	vehicle_toggle_key = keybind_settings->GetVehicleToggleKey();
+	ResetKeyboardInput();
+	SendFeedbackState();
+}
+
+void StreamSession::ResetKeyboardInput()
+{
+	held_inputs.clear();
+	mouse_accum_x = mouse_accum_y = 0.0;
+	mouse_right_x = mouse_right_y = 0;
+	UpdateKeyboardState();
+}
+
+bool StreamSession::SetBindingInput(int input, bool pressed)
+{
+	if(pressed)
+	{
+		if(!key_map.contains(input) && !key_map_vehicle.contains(input))
+			return false;
+		held_inputs.insert(input);
+	}
+	else if(!held_inputs.remove(input))
+		return false;
+	UpdateKeyboardState();
+	return true;
+}
+
+void StreamSession::UpdateKeyboardState()
+{
+	// Rebuild the keyboard/mouse part of the controller state from every input held right now,
+	// so opposite directions cancel and switching profiles remaps keys that are still held.
+	const auto &map = vehicle_mode ? key_map_vehicle : key_map;
+	uint32_t buttons = mouse_touch_buttons;
+	uint8_t l2 = 0, r2 = 0;
+	int lx = 0, ly = 0, rx = 0, ry = 0;
+	for(int input : std::as_const(held_inputs))
+	{
+		auto it = map.constFind(input);
+		if(it == map.constEnd())
+			continue;
+		const int output = it.value();
+		switch(output)
+		{
+			case CHIAKI_CONTROLLER_ANALOG_BUTTON_L2: l2 = 0xff; break;
+			case CHIAKI_CONTROLLER_ANALOG_BUTTON_R2: r2 = 0xff; break;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_UP): ry -= 0x7fff; break;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_DOWN): ry += 0x7fff; break;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_UP): rx += 0x7fff; break;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_DOWN): rx -= 0x7fff; break;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP): ly -= 0x7fff; break;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN): ly += 0x7fff; break;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP): lx += 0x7fff; break;
+			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN): lx -= 0x7fff; break;
+			default:
+				if(output > 0 && output <= CHIAKI_CONTROLLER_BUTTON_PS)
+					buttons |= static_cast<uint32_t>(output);
+				break;
+		}
+	}
+	rx += mouse_right_x;
+	ry += mouse_right_y;
+	auto clamp_axis = [](int v) -> int16_t { return static_cast<int16_t>(std::clamp(v, -0x7fff, 0x7fff)); };
+	keyboard_state.buttons = buttons;
+	keyboard_state.l2_state = l2;
+	keyboard_state.r2_state = r2;
+	keyboard_state.left_x = clamp_axis(lx);
+	keyboard_state.left_y = clamp_axis(ly);
+	keyboard_state.right_x = clamp_axis(rx);
+	keyboard_state.right_y = clamp_axis(ry);
+}
+
 void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 {
 	if(!keyboard_controller_enabled)
 		return;
-	if(key_map.contains(Qt::Key(event->key())) == false)
-		return;
-
 	if(event->isAutoRepeat())
 		return;
 
-	int button = key_map[Qt::Key(event->key())];
-	bool press_event = event->type() == QEvent::Type::KeyPress;
+	const int key = event->key();
+	const bool press_event = event->type() == QEvent::Type::KeyPress;
 
-	switch(button)
+	if(vehicle_toggle_key != KEYBIND_INPUT_NONE && key == vehicle_toggle_key)
 	{
-		case CHIAKI_CONTROLLER_ANALOG_BUTTON_L2:
-			keyboard_state.l2_state = press_event ? 0xff : 0;
-			break;
-		case CHIAKI_CONTROLLER_ANALOG_BUTTON_R2:
-			keyboard_state.r2_state = press_event ? 0xff : 0;
-			break;
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_UP):
-			keyboard_state.right_y = press_event ? -0x7fff : 0;
-			break;
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_DOWN):
-			keyboard_state.right_y = press_event ? 0x7fff : 0;
-			break;
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_UP):
-			keyboard_state.right_x = press_event ? 0x7fff : 0;
-			break;
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_DOWN):
-			keyboard_state.right_x = press_event ? -0x7fff : 0;
-			break;
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP):
-			keyboard_state.left_y = press_event ? -0x7fff : 0;
-			break;
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN):
-			keyboard_state.left_y = press_event ? 0x7fff : 0;
-			break;
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP):
-			keyboard_state.left_x = press_event ? 0x7fff : 0;
-			break;
-		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN):
-			keyboard_state.left_x = press_event ? -0x7fff : 0;
-			break;
-		default:
-			if(press_event)
-				keyboard_state.buttons |= button;
-			else
-				keyboard_state.buttons &= ~button;
-			break;
+		if(press_event)
+			SetVehicleMode(!vehicle_mode);
+		return;
 	}
 
-	SendFeedbackState();
-}
-
-void StreamSession::HandleTouchEvent(QTouchEvent *event, qreal width, qreal height)
-{
-	//unset touchpad (we will set it if user touches edge of screen)
-	touch_state.buttons &= ~CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
-
-	const QList<QTouchEvent::TouchPoint> touchPoints = event->points();
-
-	for (const QTouchEvent::TouchPoint &touchPoint : touchPoints)
-	{
-		int id = touchPoint.id();
-		switch (touchPoint.state())
-		{
-			//skip unchanged touchpoints
-			case QEventPoint::State::Stationary:
-				continue;
-			case QEventPoint::State::Pressed:
-			case QEventPoint::State::Updated:
-			{
-				float norm_x = std::clamp(0.0, touchPoint.scenePosition().x() / width, 1.0);
-				float norm_y = std::clamp(0.0, touchPoint.scenePosition().y() / height, 1.0);
-
-				// Touching edges of screen is a touchpad click
-				if(norm_x <= 0.05 || norm_x >= 0.95 || norm_y <= 0.05 || norm_y >= 0.95)
-					touch_state.buttons |= CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
-				else if(touch_tracker.empty()) // Double tap is a touchpad click
-				{
-					if(double_tap_timer.isValid() && double_tap_timer.elapsed() < 500)
-						touch_state.buttons |= CHIAKI_CONTROLLER_BUTTON_TOUCHPAD;
-					double_tap_timer.restart();
-				}
-				// Scale to PS TouchPad since that's what PS Console expects
-				float psx = norm_x * PS_TOUCHPAD_MAX_X;
-				float psy = norm_y * PS_TOUCHPAD_MAX_Y;
-				auto it = touch_tracker.find(id);
-				if(it == touch_tracker.end())
-				{
-					int8_t cid = chiaki_controller_state_start_touch(&touch_state, (uint16_t)psx, (uint16_t)psy);
-					// if cid < 0 => already too many multi-touches
-					if(cid >= 0)
-						touch_tracker[id] = (uint8_t)cid;
-					else
-						break;
-				}
-				else
-					chiaki_controller_state_set_touch_pos(&touch_state, it.value(), (uint16_t)psx, (uint16_t)psy);
-				break;
-			}
-			case QEventPoint::State::Released:
-			{
-				for(auto it=touch_tracker.begin(); it!=touch_tracker.end(); it++)
-				{
-					if(it.key() == id)
-					{
-						chiaki_controller_state_stop_touch(&touch_state, it.value());
-						touch_tracker.erase(it);
-						break;
-					}
-				}
-				break;
-			}
-		}
-	}
-	SendFeedbackState();
+	if(SetBindingInput(key, press_event))
+		SendFeedbackState();
 }
 
 void StreamSession::HandleDpadTouchEvent(ChiakiControllerState *state, bool placeholder)
