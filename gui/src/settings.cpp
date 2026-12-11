@@ -2571,7 +2571,7 @@ QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
 		{CHIAKI_CONTROLLER_BUTTON_CROSS     , Qt::Key_Space},             // Jump / Climb
 		{CHIAKI_CONTROLLER_BUTTON_PYRAMID   , Qt::Key_F},                 // Interact / Enter vehicle
 		{CHIAKI_CONTROLLER_BUTTON_BOX       , Qt::Key_R},                 // Melee
-		{CHIAKI_CONTROLLER_BUTTON_MOON      , KEYBIND_CTRL_KEY},          // Crouch (hold: rest)
+		{CHIAKI_CONTROLLER_BUTTON_MOON      , Qt::Key_V},                 // Back / Crouch (hold: rest)
 		{CHIAKI_CONTROLLER_BUTTON_R1        , Qt::Key_Q},                 // Cover
 		{CHIAKI_CONTROLLER_ANALOG_BUTTON_R2 , KEYBIND_INPUT_MOUSE_LEFT},  // Shoot
 		{CHIAKI_CONTROLLER_ANALOG_BUTTON_L2 , KEYBIND_INPUT_MOUSE_RIGHT}, // Aim
@@ -2596,13 +2596,15 @@ QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
 
 QMap<int, int> Settings::GetDefaultControllerAltMapping(int profile)
 {
-	Q_UNUSED(profile);
-	// Second keys, same in both profiles
-	return {
+	QMap<int, int> alt = {
 		{CHIAKI_CONTROLLER_BUTTON_CROSS  , Qt::Key_Return}, // Jump / Handbrake
 		{CHIAKI_CONTROLLER_BUTTON_PYRAMID, Qt::Key_E},      // Interact / Enter or exit vehicle
 		{CHIAKI_CONTROLLER_BUTTON_OPTIONS, Qt::Key_Escape}, // Pause menu, like Esc in GTA on PC
 	};
+	// V is Back (Circle) everywhere; in vehicles H stays the main key for headlights
+	if(profile == KEYBIND_PROFILE_VEHICLE)
+		alt[CHIAKI_CONTROLLER_BUTTON_MOON] = Qt::Key_V;
+	return alt;
 }
 
 static QString KeybindSettingName(int chiaki_button, bool alt)
