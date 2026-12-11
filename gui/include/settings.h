@@ -45,6 +45,10 @@ enum KeybindInput : int
 	KEYBIND_INPUT_WHEEL_DOWN = KEYBIND_INPUT_MOUSE_BASE | 0x2000,
 };
 
+// Keyboard-only output: while held in a vehicle, pull the left stick back when accelerating (wheelie)
+// or push it forward when braking (stoppie). Not a single bit, so it can't clash with real buttons.
+constexpr int KEYBIND_OUTPUT_WHEELIE = (1 << 30) | 1;
+
 enum KeybindProfile : int
 {
 	KEYBIND_PROFILE_ON_FOOT = 0,

@@ -1147,6 +1147,7 @@ void StreamSession::UpdateKeyboardState()
 	uint32_t buttons = mouse_touch_buttons;
 	uint8_t l2 = 0, r2 = 0;
 	int lx = 0, ly = 0, rx = 0, ry = 0;
+	bool wheelie = false;
 	for(int input : std::as_const(held_inputs))
 	{
 		auto it = map.constFind(input);
@@ -1165,11 +1166,20 @@ void StreamSession::UpdateKeyboardState()
 			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN): ly += 0x7fff; break;
 			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP): lx += 0x7fff; break;
 			case static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN): lx -= 0x7fff; break;
+			case KEYBIND_OUTPUT_WHEELIE: wheelie = true; break;
 			default:
 				if(output > 0 && output <= CHIAKI_CONTROLLER_BUTTON_PS)
 					buttons |= static_cast<uint32_t>(output);
 				break;
 		}
+	}
+	if(wheelie)
+	{
+		// Lean back to wheelie while accelerating, forward to stoppie while braking
+		if(r2)
+			ly = 0x7fff;
+		else if(l2)
+			ly = -0x7fff;
 	}
 	rx += mouse_right_x;
 	ry += mouse_right_y;

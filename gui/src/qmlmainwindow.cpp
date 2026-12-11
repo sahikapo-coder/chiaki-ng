@@ -7818,6 +7818,8 @@ bool QmlMainWindow::event(QEvent *event)
             session->HandleMouseWheelEvent(static_cast<QWheelEvent*>(event));
             return true;
         }
+        // Pass scrolling on to the menus (F1 keybind list, settings, ...) like clicks and moves
+        QGuiApplication::sendEvent(quick_window, event);
         break;
     case QEvent::FocusOut:
         // Don't leave keys stuck down or the pointer trapped when switching apps

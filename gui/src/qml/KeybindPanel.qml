@@ -35,7 +35,8 @@ Rectangle {
         1, 2, 4, 8,                             // Cross, Circle, Square, Triangle
         1024, 2048,                             // L3, R3
         64, 128, 16, 32,                        // D-pad up / down / left / right
-        16384, 4096, 8192, 32768                // Touchpad, Options, Share/Create, PS
+        16384, 4096, 8192, 32768,               // Touchpad, Options, Share/Create, PS
+        1073741825                              // Wheelie / stoppie (keyboard only)
     ]
 
     readonly property var footActions: ({
@@ -45,7 +46,8 @@ Rectangle {
         1: "Jump / Climb", 2: "Crouch (hold: rest)", 4: "Melee", 8: "Interact / Enter vehicle",
         1024: "Run", 2048: "Look behind / Zoom",
         64: "Phone (hold: Waink)", 128: "Objective (hold: quick nav)", 16: "Radio (hold: radio menu)", 32: "Detonate (hold: partner menu)",
-        16384: "Map", 4096: "Pause", 8192: "Create / Capture", 32768: "PS button"
+        16384: "Map", 4096: "Pause", 8192: "Create / Capture", 32768: "PS button",
+        1073741825: "(vehicle only)"
     })
 
     readonly property var vehicleActions: ({
@@ -55,7 +57,8 @@ Rectangle {
         1: "Handbrake", 2: "Headlights (hold: duck)", 4: "Melee", 8: "Exit vehicle",
         1024: "Horn / Nitrous", 2048: "Look behind",
         64: "Phone (hold: interact)", 128: "Objective (hold: quick nav)", 16: "Indicate left (hold: vehicle menu)", 32: "Indicate right (hold: partner menu)",
-        16384: "Map", 4096: "Pause", 8192: "Create / Capture", 32768: "PS button"
+        16384: "Map", 4096: "Pause", 8192: "Create / Capture", 32768: "PS button",
+        1073741825: "Hold: wheelie when accelerating, stoppie when braking"
     })
 
     readonly property var psNames: ({
@@ -65,7 +68,8 @@ Rectangle {
         1: "Cross ✕", 2: "Circle ○", 4: "Square □", 8: "Triangle △",
         1024: "L3", 2048: "R3",
         64: "D-Pad ↑", 128: "D-Pad ↓", 16: "D-Pad ←", 32: "D-Pad →",
-        16384: "Touchpad", 4096: "Options", 8192: "Create", 32768: "PS"
+        16384: "Touchpad", 4096: "Options", 8192: "Create", 32768: "PS",
+        1073741825: "Wheelie / Stoppie"
     })
 
     function reload() {

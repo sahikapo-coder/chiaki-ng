@@ -2447,6 +2447,7 @@ QString Settings::GetChiakiControllerButtonName(int button)
 		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X) : return tr("Right Stick X");
 		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y) : return tr("Right Stick Y");
 		case static_cast<int>(ControllerButtonExt::MISC1) : return tr("MIC");
+		case KEYBIND_OUTPUT_WHEELIE : return tr("Wheelie Stoppie");
 		default: return "Unknown";
 	}
 }
@@ -2555,6 +2556,7 @@ QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
 			{RX_RIGHT                           , Qt::Key_L},
 			{RY_UP                              , Qt::Key_I},
 			{RY_DOWN                            , Qt::Key_K},
+			{KEYBIND_OUTPUT_WHEELIE             , KEYBIND_CTRL_KEY},         // Hold: wheelie (gas) / stoppie (brake)
 		};
 	}
 
@@ -2585,6 +2587,7 @@ QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
 		{RX_RIGHT                           , Qt::Key_L},
 		{RY_UP                              , Qt::Key_I},
 		{RY_DOWN                            , Qt::Key_K},
+		{KEYBIND_OUTPUT_WHEELIE             , KEYBIND_INPUT_NONE},        // Vehicle only
 	};
 }
 
@@ -2595,6 +2598,7 @@ QMap<int, int> Settings::GetDefaultControllerAltMapping(int profile)
 	return {
 		{CHIAKI_CONTROLLER_BUTTON_CROSS  , Qt::Key_Return}, // Jump / Handbrake
 		{CHIAKI_CONTROLLER_BUTTON_PYRAMID, Qt::Key_E},      // Interact / Enter or exit vehicle
+		{CHIAKI_CONTROLLER_BUTTON_OPTIONS, Qt::Key_Escape}, // Pause menu, like Esc in GTA on PC
 	};
 }
 
