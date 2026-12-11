@@ -1,6 +1,7 @@
 #include "qmlmainwindow.h"
 #ifdef Q_OS_MACOS
 #include "macMouseWarp.h"
+#include "macMouseCapture.h"
 #endif
 #include "qmlbackend.h"
 #include "qmlsvgprovider.h"
@@ -2809,14 +2810,33 @@ void QmlMainWindow::updateMouseLookCapture()
     const bool wanted = mouseLookWanted();
     if (wanted == mouse_look_captured)
         return;
-    mouse_look_captured = wanted;
-    if (wanted) {
-        // Hide the pointer and keep it pinned to the middle of the window; movement becomes camera input
-        setCursor(Qt::BlankCursor);
-        warpCursorToCenter();
-    } else {
-        restoreStreamCursor();
+    if (!wanted) {
+        stopMouseLookCapture();
+        return;
     }
+    mouse_look_captured = true;
+    // Hide the pointer and keep it in the middle of the window; movement becomes camera input
+    setCursor(Qt::BlankCursor);
+    warpCursorToCenter();
+#ifdef Q_OS_MACOS
+    // Freeze the pointer and read raw movement, so fast moves aren't lost and
+    // macOS doesn't enlarge the cursor ("shake to locate")
+    chiakiMacMouseCaptureStart([this](double dx, double dy) {
+        if (session && mouse_look_captured)
+            session->HandleMouseLookDelta(dx, dy);
+    });
+#endif
+}
+
+void QmlMainWindow::stopMouseLookCapture()
+{
+    if (!mouse_look_captured)
+        return;
+    mouse_look_captured = false;
+#ifdef Q_OS_MACOS
+    chiakiMacMouseCaptureStop();
+#endif
+    restoreStreamCursor();
 }
 
 void QmlMainWindow::requestOverlayUpdate()
@@ -5211,7 +5231,7 @@ renderer_backend_ready:
         stream_session_active.storeRelease(s ? 1 : 0);
         startup_video_visible_generation.fetchAndAddRelaxed(1);
         grab_input = 0;
-        mouse_look_captured = false;
+        stopMouseLookCapture();
         if (session)
             session->BlockInput(0);
         // Only drain at session end (teardown): prevents frame_mix use-after-free.
@@ -7772,6 +7792,10 @@ bool QmlMainWindow::event(QEvent *event)
             if (!mouse_look_captured && mouseLookWanted())
                 updateMouseLookCapture();
             if (mouse_look_captured && event->type() == QEvent::MouseMove) {
+#ifdef Q_OS_MACOS
+                // Raw movement arrives through the macOS capture; the pointer itself doesn't move
+                return true;
+#endif
                 const QPointF delta = static_cast<QMouseEvent*>(event)->globalPosition() - mouse_look_center;
                 if (!delta.isNull()) {
                     session->HandleMouseLookDelta(delta.x(), delta.y());
@@ -7799,10 +7823,7 @@ bool QmlMainWindow::event(QEvent *event)
         // Don't leave keys stuck down or the pointer trapped when switching apps
         if (session)
             session->ReleaseKeyboardInput();
-        if (mouse_look_captured) {
-            mouse_look_captured = false;
-            restoreStreamCursor();
-        }
+        stopMouseLookCapture();
         break;
     case QEvent::FocusIn:
         updateMouseLookCapture();

@@ -1018,7 +1018,7 @@ void StreamSession::HandleMouseLookDelta(qreal dx, qreal dy)
 	if(!MouseLookActive())
 		return;
 	mouse_accum_x += dx;
-	mouse_accum_y += dy;
+	mouse_accum_y += dy * (mouse_look_invert_y ? -1.0 : 1.0);
 }
 
 void StreamSession::MouseLookTick()
@@ -1033,22 +1033,33 @@ void StreamSession::MouseLookTick()
 		}
 		return;
 	}
-	const double dx = mouse_accum_x;
-	const double dy = mouse_accum_y * (mouse_look_invert_y ? -1.0 : 1.0);
-	mouse_accum_x = mouse_accum_y = 0.0;
+	// Stick units per pixel of mouse movement in one tick
+	const double gain = mouse_look_sensitivity * 60.0;
+	const double full_stick_px = (32767.0 - MOUSE_LOOK_DEADZONE_OFFSET) / gain;
+	// Movement beyond full stick carries over to the next ticks, so a fast flick still turns
+	// the camera by the full amount instead of being cut off (capped at ~0.25 s of full turn)
+	const double max_backlog = full_stick_px * 30.0;
+	auto consume = [&](double &acc) -> int16_t {
+		if(acc == 0.0)
+			return 0;
+		acc = std::clamp(acc, -max_backlog, max_backlog);
+		const double sign = acc > 0.0 ? 1.0 : -1.0;
+		const double px = std::abs(acc);
+		if(px <= full_stick_px)
+		{
+			acc = 0.0;
+			return static_cast<int16_t>(sign * (MOUSE_LOOK_DEADZONE_OFFSET + px * gain));
+		}
+		acc -= sign * full_stick_px;
+		return static_cast<int16_t>(sign * 32767.0);
+	};
+	const bool moved = mouse_accum_x != 0.0 || mouse_accum_y != 0.0;
 	int16_t nx = 0, ny = 0;
-	if(dx != 0.0 || dy != 0.0)
+	if(moved)
 	{
 		mouse_idle_ticks = 0;
-		const double gain = mouse_look_sensitivity * 60.0; // stick units per pixel per tick
-		auto convert = [gain](double d) -> int16_t {
-			if(d == 0.0)
-				return 0;
-			double v = std::copysign(MOUSE_LOOK_DEADZONE_OFFSET, d) + d * gain;
-			return static_cast<int16_t>(std::clamp(v, -32767.0, 32767.0));
-		};
-		nx = convert(dx);
-		ny = convert(dy);
+		nx = consume(mouse_accum_x);
+		ny = consume(mouse_accum_y);
 	}
 	else if(++mouse_idle_ticks < 2)
 	{

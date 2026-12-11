@@ -270,6 +270,7 @@ private:
     void updateMouseLookCapture();
     void warpCursorToCenter();
     void restoreStreamCursor();
+    void stopMouseLookCapture();
     bool event(QEvent *event) override;
     QObject *focusObject() const override;
     void updateQueueDepthAverage(int depth);

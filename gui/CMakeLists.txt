@@ -82,6 +82,8 @@ if(APPLE)
 		src/macWakeSleep.cpp
 		include/macMouseWarp.h
 		src/macMouseWarp.cpp
+		include/macMouseCapture.h
+		src/macMouseCapture.mm
 	)
 elseif(WIN32)
 	list(APPEND SOURCE_FILES
@@ -141,7 +143,7 @@ if(NOT CHIAKI_ENABLE_FFMPEG_DECODER)
 	message(FATAL_ERROR "Chiaki GUI requires CHIAKI_ENABLE_FFMPEG_DECODER=ON")
 endif()
 if(APPLE)
-	target_link_libraries(chiaki "-framework AVFoundation" "-framework IOKit" "-framework ApplicationServices")
+	target_link_libraries(chiaki "-framework AVFoundation" "-framework IOKit" "-framework ApplicationServices" "-framework AppKit")
 endif()
 
 # set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fanalyzer")
