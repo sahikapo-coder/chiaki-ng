@@ -73,8 +73,8 @@ class SdeckHapticsWorker;
 	struct StreamSessionConnectInfo
 	{
 		Settings *settings;
-		QMap<int, int> key_map;
-		QMap<int, int> key_map_vehicle;
+		QMultiMap<int, int> key_map;
+		QMultiMap<int, int> key_map_vehicle;
 		Decoder decoder;
 		QString hw_decoder;
 		AVBufferRef *hw_device_ctx;
@@ -298,8 +298,8 @@ class StreamSession : public QObject
 		bool mic_ring_drain_queued = false;
 		bool mic_ring_overflow_logged = false;
 		QAtomicInteger<bool> mic_active = true;
-		QMap<int, int> key_map;
-		QMap<int, int> key_map_vehicle;
+		QMultiMap<int, int> key_map;
+		QMultiMap<int, int> key_map_vehicle;
 		QElapsedTimer connect_timer;
 
 		// Keyboard & mouse controls

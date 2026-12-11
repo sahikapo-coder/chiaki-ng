@@ -885,12 +885,42 @@ QVariantList QmlSettings::keybinds(int profile) const
     QVariantList out;
     auto key_map = settings->GetControllerMapping(profile);
     auto alt_map = settings->GetControllerAltMapping(profile);
+    const int toggle_key = settings->GetVehicleToggleKey();
+    // For an input, every other button that also uses it
+    auto others_using = [&](int input, int self) {
+        QVariantList buttons;
+        if (input == KEYBIND_INPUT_NONE)
+            return buttons;
+        for (auto it = key_map.cbegin(); it != key_map.cend(); ++it) {
+            if (it.key() == self)
+                continue;
+            if (it.value() == input || alt_map.value(it.key(), KEYBIND_INPUT_NONE) == input)
+                buttons.append(it.key());
+        }
+        return buttons;
+    };
     for (auto it = key_map.cbegin(); it != key_map.cend(); ++it) {
         QVariantMap m;
+        const int alt = alt_map.value(it.key(), KEYBIND_INPUT_NONE);
         m["buttonName"] = Settings::GetChiakiControllerButtonName(it.key());
         m["buttonValue"] = it.key();
         m["keyName"] = Settings::KeybindInputToString(it.value());
-        m["altKeyName"] = Settings::KeybindInputToString(alt_map.value(it.key(), KEYBIND_INPUT_NONE));
+        m["altKeyName"] = Settings::KeybindInputToString(alt);
+        QVariantList conflicts;
+        for (int input : {it.value(), alt}) {
+            if (input == KEYBIND_INPUT_NONE)
+                continue;
+            QVariantList buttons = others_using(input, it.key());
+            const bool is_toggle = input == toggle_key;
+            if (buttons.isEmpty() && !is_toggle)
+                continue;
+            QVariantMap c;
+            c["keyName"] = Settings::KeybindInputToString(input);
+            c["buttons"] = buttons;
+            c["isToggle"] = is_toggle;
+            conflicts.append(c);
+        }
+        m["conflicts"] = conflicts;
         out.append(m);
     }
     return out;

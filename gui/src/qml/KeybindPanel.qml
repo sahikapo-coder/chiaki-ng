@@ -86,6 +86,20 @@ Rectangle {
         bindings = ordered;
     }
 
+    function conflictText(conflicts) {
+        let parts = [];
+        for (let i = 0; i < conflicts.length; i++) {
+            let c = conflicts[i];
+            let names = [];
+            for (let j = 0; j < c.buttons.length; j++)
+                names.push(psNames[c.buttons[j]] || c.buttons[j]);
+            if (c.isToggle)
+                names.push(qsTr("the foot/vehicle switch"));
+            parts.push(qsTr("%1 is also %2").arg(c.keyName).arg(names.join(", ")));
+        }
+        return parts.join("   ·   ");
+    }
+
     function focusFirst() {
         reload();
         doneButton.forceActiveFocus(Qt.TabFocusReason);
@@ -236,45 +250,73 @@ Rectangle {
             spacing: 2
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-            delegate: RowLayout {
+            delegate: ColumnLayout {
                 width: bindingList.width - 16
-                spacing: 12
+                spacing: 0
+
+                RowLayout {
+                    Layout.fillWidth: true
+                        spacing: 12
+
+                    Label {
+                        Layout.preferredWidth: 150
+                        text: panel.psNames[modelData.buttonValue] || modelData.buttonName
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: (panel.profile === 1 ? panel.vehicleActions : panel.footActions)[modelData.buttonValue] || ""
+                        opacity: 0.8
+                        elide: Text.ElideRight
+                    }
+                    Button {
+                        Layout.preferredWidth: 140
+                        text: modelData.keyName.length ? modelData.keyName : qsTr("(unbound)")
+                        Material.roundedScale: Material.SmallScale
+                        onClicked: panel.startCapture(modelData.buttonValue, panel.psNames[modelData.buttonValue] || modelData.buttonName, false)
+                    }
+                    Button {
+                        Layout.preferredWidth: 140
+                        text: modelData.altKeyName.length ? modelData.altKeyName : qsTr("+ key")
+                        flat: true
+                        opacity: modelData.altKeyName.length ? 1.0 : 0.6
+                        Material.roundedScale: Material.SmallScale
+                        onClicked: panel.startCapture(modelData.buttonValue, panel.psNames[modelData.buttonValue] || modelData.buttonName, true)
+                    }
+                    ToolButton {
+                        text: "✕"
+                        enabled: modelData.keyName.length > 0 || modelData.altKeyName.length > 0
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Unbind both keys")
+                        onClicked: {
+                            Chiaki.settings.changeControllerKey(modelData.buttonValue, 0, panel.profile, false);
+                            Chiaki.settings.changeControllerKey(modelData.buttonValue, 0, panel.profile, true);
+                            panel.reload();
+                        }
+                    }
+                }
 
                 Label {
-                    Layout.preferredWidth: 150
-                    text: panel.psNames[modelData.buttonValue] || modelData.buttonName
-                    font.bold: true
-                }
-                Label {
                     Layout.fillWidth: true
-                    text: (panel.profile === 1 ? panel.vehicleActions : panel.footActions)[modelData.buttonValue] || ""
-                    opacity: 0.8
-                    elide: Text.ElideRight
+                    Layout.leftMargin: 162
+                    Layout.bottomMargin: 4
+                    visible: modelData.conflicts.length > 0
+                    text: "⚠ " + panel.conflictText(modelData.conflicts)
+                    color: "#ff5252"
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
                 }
-                Button {
-                    Layout.preferredWidth: 140
-                    text: modelData.keyName.length ? modelData.keyName : qsTr("(unbound)")
-                    Material.roundedScale: Material.SmallScale
-                    onClicked: panel.startCapture(modelData.buttonValue, panel.psNames[modelData.buttonValue] || modelData.buttonName, false)
-                }
-                Button {
-                    Layout.preferredWidth: 140
-                    text: modelData.altKeyName.length ? modelData.altKeyName : qsTr("+ key")
-                    flat: true
-                    opacity: modelData.altKeyName.length ? 1.0 : 0.6
-                    Material.roundedScale: Material.SmallScale
-                    onClicked: panel.startCapture(modelData.buttonValue, panel.psNames[modelData.buttonValue] || modelData.buttonName, true)
-                }
-                ToolButton {
-                    text: "✕"
-                    enabled: modelData.keyName.length > 0 || modelData.altKeyName.length > 0
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Unbind both keys")
-                    onClicked: {
-                        Chiaki.settings.changeControllerKey(modelData.buttonValue, 0, panel.profile, false);
-                        Chiaki.settings.changeControllerKey(modelData.buttonValue, 0, panel.profile, true);
-                        panel.reload();
-                    }
+            }
+
+            // Scroll with the mouse wheel / trackpad however the event arrives
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: (event) => {
+                    let dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y / 2;
+                    let minY = bindingList.originY;
+                    let maxY = minY + Math.max(0, bindingList.contentHeight - bindingList.height);
+                    bindingList.contentY = Math.max(minY, Math.min(maxY, bindingList.contentY - dy));
+                    event.accepted = true;
                 }
             }
         }

@@ -2617,21 +2617,7 @@ void Settings::SetControllerButtonMapping(int chiaki_button, int input, int prof
 		settings.setValue("settings/keymap_version", 2);
 	}
 	const QString group = QString::fromLatin1(KeybindProfileGroup(profile));
-	// An input can only drive one button per profile: unbind it everywhere else first.
-	if(input != KEYBIND_INPUT_NONE)
-	{
-		for(int pass = 0; pass < 2; pass++)
-		{
-			const bool pass_alt = pass == 1;
-			auto current = pass_alt ? GetControllerAltMapping(profile) : GetControllerMapping(profile);
-			for(auto it = current.cbegin(); it != current.cend(); ++it)
-			{
-				if(it.value() != input || (it.key() == chiaki_button && pass_alt == alt))
-					continue;
-				settings.setValue(group + KeybindSettingName(it.key(), pass_alt), QString());
-			}
-		}
-	}
+	// The same input may drive several buttons; the keybind menu points out any overlap.
 	settings.setValue(group + KeybindSettingName(chiaki_button, alt), KeybindInputToString(input));
 	emit KeybindsUpdated();
 }
@@ -2678,17 +2664,16 @@ void Settings::ClearKeyMapping(int profile)
 	emit KeybindsUpdated();
 }
 
-QMap<int, int> Settings::GetControllerMappingForDecoding(int profile)
+QMultiMap<int, int> Settings::GetControllerMappingForDecoding(int profile)
 {
-	QMap<int, int> result;
-	// Second keys first, so a main key wins if both somehow use the same input
-	auto alt_map = GetControllerAltMapping(profile);
-	for(auto it = alt_map.begin(); it != alt_map.end(); ++it)
-		if(it.value() != KEYBIND_INPUT_NONE)
-			result[it.value()] = it.key();
-	auto map = GetControllerMapping(profile);
-	for(auto it = map.begin(); it != map.end(); ++it)
-		if(it.value() != KEYBIND_INPUT_NONE)
-			result[it.value()] = it.key();
+	// One input can drive several buttons, so this maps input -> every button it's bound to
+	QMultiMap<int, int> result;
+	auto add = [&result](const QMap<int, int> &map) {
+		for(auto it = map.cbegin(); it != map.cend(); ++it)
+			if(it.value() != KEYBIND_INPUT_NONE && !result.contains(it.value(), it.key()))
+				result.insert(it.value(), it.key());
+	};
+	add(GetControllerMapping(profile));
+	add(GetControllerAltMapping(profile));
 	return result;
 }

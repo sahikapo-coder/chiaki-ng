@@ -1128,8 +1128,7 @@ bool StreamSession::SetBindingInput(int input, bool pressed)
 		const auto &map = vehicle_mode ? key_map_vehicle : key_map;
 		if(vehicle_auto_switch)
 		{
-			const int output = map.value(input, 0);
-			if(output == CHIAKI_CONTROLLER_BUTTON_PYRAMID)
+			if(map.values(input).contains(CHIAKI_CONTROLLER_BUTTON_PYRAMID))
 			{
 				// Interact gets in and out of vehicles in GTA, so follow it with the matching controls.
 				// Getting in is only tentative until it's clear the tap wasn't for something else.
@@ -1148,12 +1147,13 @@ bool StreamSession::SetBindingInput(int input, bool pressed)
 				else
 				{
 					// Walking right after the tap: it was talking/selecting, not entering a vehicle
-					const int foot_output = key_map.value(input, 0);
-					const bool is_move =
-						foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP) ||
-						foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN) ||
-						foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP) ||
-						foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN);
+					bool is_move = false;
+					for(int foot_output : key_map.values(input))
+						is_move |=
+							foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP) ||
+							foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN) ||
+							foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP) ||
+							foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN);
 					if(is_move)
 					{
 						vehicle_switch_tentative = false;
@@ -1182,10 +1182,8 @@ void StreamSession::UpdateKeyboardState()
 	int lx = 0, ly = 0, rx = 0, ry = 0;
 	bool wheelie = false;
 	for(int input : std::as_const(held_inputs))
+	for(auto it = map.constFind(input); it != map.constEnd() && it.key() == input; ++it)
 	{
-		auto it = map.constFind(input);
-		if(it == map.constEnd())
-			continue;
 		const int output = it.value();
 		switch(output)
 		{
