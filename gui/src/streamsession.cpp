@@ -1114,6 +1114,7 @@ bool StreamSession::IsKeybindInputBound(int input) const
 void StreamSession::SetVehicleMode(bool enabled)
 {
 	vehicle_switch_tentative = false;
+	menu_override = 0;
 	if(vehicle_mode == enabled)
 		return;
 	vehicle_mode = enabled;
@@ -1159,6 +1160,29 @@ bool StreamSession::SetBindingInput(int input, bool pressed)
 		held_inputs.insert(input);
 		const auto &map = vehicle_mode ? key_map_vehicle : key_map;
 		if(vehicle_auto_switch)
+		{
+			// Map and pause menu need on-foot controls (WASD moves the cursor), even in a vehicle.
+			// Switch while they're open and go back to vehicle controls when they close.
+			const auto outputs = map.values(input);
+			const bool is_map = outputs.contains(CHIAKI_CONTROLLER_BUTTON_TOUCHPAD);
+			const bool is_pause = outputs.contains(CHIAKI_CONTROLLER_BUTTON_OPTIONS);
+			const bool is_back = outputs.contains(CHIAKI_CONTROLLER_BUTTON_MOON);
+			int new_override = -1;
+			if(vehicle_mode && menu_override == 0 && (is_map || is_pause))
+				new_override = is_map ? 1 : 2;
+			else if(!vehicle_mode && ((menu_override == 1 && (is_map || is_back)) || (menu_override == 2 && is_pause)))
+				new_override = 0;
+			if(new_override >= 0)
+			{
+				vehicle_mode = new_override == 0;
+				menu_override = new_override;
+				vehicle_switch_tentative = false;
+				UpdateKeyboardState();
+				emit VehicleModeChanged();
+				return true;
+			}
+		}
+		if(vehicle_auto_switch && menu_override == 0)
 		{
 			const int switch_key = vehicle_mode ? vehicle_switch_key_vehicle : vehicle_switch_key_foot;
 			if(switch_key != KEYBIND_INPUT_NONE && input == switch_key && map.values(input).contains(CHIAKI_CONTROLLER_BUTTON_PYRAMID))

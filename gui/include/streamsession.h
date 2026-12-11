@@ -308,6 +308,7 @@ class StreamSession : public QObject
 		int vehicle_toggle_key = 0;
 		bool vehicle_auto_switch = true;
 		bool vehicle_switch_tentative = false;
+		int menu_override = 0; // 1 = map opened from a vehicle, 2 = pause menu opened from a vehicle
 		int vehicle_switch_key_foot = 0;
 		int vehicle_switch_key_vehicle = 0;
 		void LoadVehicleSwitchKeys();
