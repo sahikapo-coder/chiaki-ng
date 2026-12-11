@@ -30,6 +30,7 @@
 #define MOUSE_LOOK_UPDATE_INTERVAL_MS 8
 #define MOUSE_LOOK_DEADZONE_OFFSET 6600.0 // ~20%: skip past the in-game stick deadzone
 #define MOUSE_WHEEL_PRESS_MS 80
+#define VEHICLE_AUTO_SWITCH_UNDO_MS 1200 // moving this soon after Interact means it wasn't getting into a vehicle
 #define STEAMDECK_HAPTIC_PACKETS_PER_ANALYSIS 4 // send packets every interval * packets per analysis
 #define RUMBLE_HAPTICS_PACKETS_PER_RUMBLE 3
 #define STEAMDECK_HAPTIC_SAMPLING_RATE 3000
@@ -1083,6 +1084,7 @@ bool StreamSession::IsKeybindInputBound(int input) const
 
 void StreamSession::SetVehicleMode(bool enabled)
 {
+	vehicle_switch_tentative = false;
 	if(vehicle_mode == enabled)
 		return;
 	vehicle_mode = enabled;
@@ -1110,6 +1112,7 @@ void StreamSession::ReloadKeybinds()
 void StreamSession::ResetKeyboardInput()
 {
 	held_inputs.clear();
+	vehicle_switch_tentative = false;
 	mouse_accum_x = mouse_accum_y = 0.0;
 	mouse_right_x = mouse_right_y = 0;
 	UpdateKeyboardState();
@@ -1122,15 +1125,45 @@ bool StreamSession::SetBindingInput(int input, bool pressed)
 		if(!key_map.contains(input) && !key_map_vehicle.contains(input))
 			return false;
 		held_inputs.insert(input);
-		// Triangle enters and exits vehicles in GTA, so follow it with the matching control profile.
-		// A wrong guess (e.g. talking to someone) is fixed with the manual switch key.
 		const auto &map = vehicle_mode ? key_map_vehicle : key_map;
-		if(vehicle_auto_switch && map.value(input, 0) == CHIAKI_CONTROLLER_BUTTON_PYRAMID)
+		if(vehicle_auto_switch)
 		{
-			vehicle_mode = !vehicle_mode;
-			UpdateKeyboardState();
-			emit VehicleModeChanged();
-			return true;
+			const int output = map.value(input, 0);
+			if(output == CHIAKI_CONTROLLER_BUTTON_PYRAMID)
+			{
+				// Interact gets in and out of vehicles in GTA, so follow it with the matching controls.
+				// Getting in is only tentative until it's clear the tap wasn't for something else.
+				vehicle_mode = !vehicle_mode;
+				vehicle_switch_tentative = vehicle_mode;
+				if(vehicle_switch_tentative)
+					vehicle_switch_timer.start();
+				UpdateKeyboardState();
+				emit VehicleModeChanged();
+				return true;
+			}
+			if(vehicle_switch_tentative)
+			{
+				if(vehicle_switch_timer.elapsed() > VEHICLE_AUTO_SWITCH_UNDO_MS)
+					vehicle_switch_tentative = false;
+				else
+				{
+					// Walking right after the tap: it was talking/selecting, not entering a vehicle
+					const int foot_output = key_map.value(input, 0);
+					const bool is_move =
+						foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP) ||
+						foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN) ||
+						foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP) ||
+						foot_output == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN);
+					if(is_move)
+					{
+						vehicle_switch_tentative = false;
+						vehicle_mode = false;
+						UpdateKeyboardState();
+						emit VehicleModeChanged();
+						return true;
+					}
+				}
+			}
 		}
 	}
 	else if(!held_inputs.remove(input))
