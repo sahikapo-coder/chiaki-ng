@@ -2448,6 +2448,7 @@ QString Settings::GetChiakiControllerButtonName(int button)
 		case static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y) : return tr("Right Stick Y");
 		case static_cast<int>(ControllerButtonExt::MISC1) : return tr("MIC");
 		case KEYBIND_OUTPUT_WHEELIE : return tr("Wheelie Stoppie");
+		case KEYBIND_OUTPUT_FOCUS_TOGGLE : return tr("Focus Toggle");
 		default: return "Unknown";
 	}
 }
@@ -2557,6 +2558,7 @@ QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
 			{RY_UP                              , Qt::Key_I},
 			{RY_DOWN                            , Qt::Key_K},
 			{KEYBIND_OUTPUT_WHEELIE             , KEYBIND_CTRL_KEY},         // Hold: wheelie (gas) / stoppie (brake)
+			{KEYBIND_OUTPUT_FOCUS_TOGGLE        , Qt::Key_CapsLock},         // Toggle holding L3 + R3
 		};
 	}
 
@@ -2588,6 +2590,7 @@ QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
 		{RY_UP                              , Qt::Key_I},
 		{RY_DOWN                            , Qt::Key_K},
 		{KEYBIND_OUTPUT_WHEELIE             , KEYBIND_INPUT_NONE},        // Vehicle only
+		{KEYBIND_OUTPUT_FOCUS_TOGGLE        , Qt::Key_CapsLock},          // Toggle holding L3 + R3 (focus)
 	};
 }
 

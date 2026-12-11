@@ -48,6 +48,8 @@ enum KeybindInput : int
 // Keyboard-only output: while held in a vehicle, pull the left stick back when accelerating (wheelie)
 // or push it forward when braking (stoppie). Not a single bit, so it can't clash with real buttons.
 constexpr int KEYBIND_OUTPUT_WHEELIE = (1 << 30) | 1;
+// Keyboard-only output: each press toggles holding L3 + R3 (GTA focus mode).
+constexpr int KEYBIND_OUTPUT_FOCUS_TOGGLE = (1 << 30) | 2;
 
 enum KeybindProfile : int
 {

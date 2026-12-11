@@ -1112,6 +1112,7 @@ void StreamSession::ReloadKeybinds()
 void StreamSession::ResetKeyboardInput()
 {
 	held_inputs.clear();
+	focus_latched = false;
 	vehicle_switch_tentative = false;
 	mouse_accum_x = mouse_accum_y = 0.0;
 	mouse_right_x = mouse_right_y = 0;
@@ -1204,6 +1205,8 @@ void StreamSession::UpdateKeyboardState()
 				break;
 		}
 	}
+	if(focus_latched)
+		buttons |= CHIAKI_CONTROLLER_BUTTON_L3 | CHIAKI_CONTROLLER_BUTTON_R3;
 	if(wheelie)
 	{
 		// Lean back to wheelie while accelerating, forward to stoppie while braking
@@ -1238,6 +1241,25 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 	{
 		if(press_event)
 			SetVehicleMode(!vehicle_mode);
+		return;
+	}
+
+	// Focus toggle: each press flips holding L3 + R3. macOS reports Caps Lock as down when it
+	// turns on and up when it turns off, so there the latch follows the Caps Lock state.
+	const auto &map = vehicle_mode ? key_map_vehicle : key_map;
+	if(map.values(key).contains(KEYBIND_OUTPUT_FOCUS_TOGGLE))
+	{
+#ifdef Q_OS_MACOS
+		const bool new_state = key == Qt::Key_CapsLock ? press_event : (press_event ? !focus_latched : focus_latched);
+#else
+		const bool new_state = press_event ? !focus_latched : focus_latched;
+#endif
+		if(new_state != focus_latched)
+		{
+			focus_latched = new_state;
+			UpdateKeyboardState();
+			SendFeedbackState();
+		}
 		return;
 	}
 
