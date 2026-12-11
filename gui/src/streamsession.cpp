@@ -679,6 +679,7 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		mouse_look_sensitivity = keybind_settings->GetMouseLookSensitivity();
 		mouse_look_invert_y = keybind_settings->GetMouseLookInvertY();
 		vehicle_toggle_key = keybind_settings->GetVehicleToggleKey();
+		vehicle_auto_switch = keybind_settings->GetVehicleAutoSwitch();
 		connect(keybind_settings, &Settings::KeybindsUpdated, this, &StreamSession::ReloadKeybinds);
 	}
 	mouse_look_timer = new QTimer(this);
@@ -1090,6 +1091,7 @@ void StreamSession::ReloadKeybinds()
 	mouse_look_sensitivity = keybind_settings->GetMouseLookSensitivity();
 	mouse_look_invert_y = keybind_settings->GetMouseLookInvertY();
 	vehicle_toggle_key = keybind_settings->GetVehicleToggleKey();
+	vehicle_auto_switch = keybind_settings->GetVehicleAutoSwitch();
 	ResetKeyboardInput();
 	SendFeedbackState();
 }
@@ -1109,6 +1111,16 @@ bool StreamSession::SetBindingInput(int input, bool pressed)
 		if(!key_map.contains(input) && !key_map_vehicle.contains(input))
 			return false;
 		held_inputs.insert(input);
+		// Triangle enters and exits vehicles in GTA, so follow it with the matching control profile.
+		// A wrong guess (e.g. talking to someone) is fixed with the manual switch key.
+		const auto &map = vehicle_mode ? key_map_vehicle : key_map;
+		if(vehicle_auto_switch && map.value(input, 0) == CHIAKI_CONTROLLER_BUTTON_PYRAMID)
+		{
+			vehicle_mode = !vehicle_mode;
+			UpdateKeyboardState();
+			emit VehicleModeChanged();
+			return true;
+		}
 	}
 	else if(!held_inputs.remove(input))
 		return false;

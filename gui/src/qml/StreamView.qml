@@ -911,6 +911,45 @@ Item {
         }
     }
 
+    // Brief note when the keyboard controls switch between on-foot and vehicle
+    Rectangle {
+        id: vehicleModeToast
+        z: 10
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 40
+        width: vehicleModeToastLabel.implicitWidth + 40
+        height: vehicleModeToastLabel.implicitHeight + 20
+        radius: height / 2
+        color: "#C0101010"
+        opacity: 0
+        visible: opacity > 0
+
+        Label {
+            id: vehicleModeToastLabel
+            anchors.centerIn: parent
+            font.pixelSize: 18
+            color: "white"
+            text: Chiaki.session && Chiaki.session.vehicleMode ? qsTr("Vehicle controls") : qsTr("On-foot controls")
+        }
+
+        SequentialAnimation {
+            id: vehicleModeToastAnim
+            NumberAnimation { target: vehicleModeToast; property: "opacity"; to: 1; duration: 120 }
+            PauseAnimation { duration: 1200 }
+            NumberAnimation { target: vehicleModeToast; property: "opacity"; to: 0; duration: 400 }
+        }
+
+        Connections {
+            target: Chiaki.session
+            ignoreUnknownSignals: true
+            function onVehicleModeChanged() {
+                vehicleModeToastAnim.restart();
+                Chiaki.window.requestOverlayUpdate();
+            }
+        }
+    }
+
     function openKeybindMenu() {
         if (keybindPopup.opened || separateKeybindWindow.visible)
             return;
@@ -1069,10 +1108,31 @@ Item {
                     Material.roundedScale: Material.SmallScale
                     Material.background: activeFocus ? parent.Material.accent : undefined
                     KeyNavigation.left: sleepButton
+                    KeyNavigation.right: cancelStopButton
                     Keys.onReturnPressed: clicked()
                     Keys.onEscapePressed: sessionStopDialog.close()
                     onClicked: {
                         sessionStopDialog.closeAction = 2;
+                        sessionStopDialog.close();
+                    }
+                }
+
+                Button {
+                    id: cancelStopButton
+                    Layout.preferredWidth: 200
+                    Layout.minimumHeight: 80
+                    Layout.maximumHeight: 80
+                    text: qsTr("Cancel")
+                    font.pixelSize: 24
+                    flat: true
+                    Material.roundedScale: Material.SmallScale
+                    Material.background: activeFocus ? parent.Material.accent : undefined
+                    KeyNavigation.left: noButton
+                    Keys.onReturnPressed: clicked()
+                    Keys.onEscapePressed: sessionStopDialog.close()
+                    onClicked: {
+                        // Keep streaming
+                        sessionStopDialog.closeAction = 0;
                         sessionStopDialog.close();
                     }
                 }
@@ -1083,7 +1143,7 @@ Item {
     Window {
         id: separateSessionStopWindow
         property int closeAction: 0
-        readonly property int dialogWidth: 700
+        readonly property int dialogWidth: 820
         readonly property int dialogHeight: 260
         visible: false
         flags: Qt.Dialog | Qt.FramelessWindowHint
@@ -1167,10 +1227,31 @@ Item {
                     Material.roundedScale: Material.SmallScale
                     Material.background: activeFocus ? parent.Material.accent : undefined
                     KeyNavigation.left: separateSleepButton
+                    KeyNavigation.right: separateCancelStopButton
                     Keys.onReturnPressed: clicked()
                     Keys.onEscapePressed: separateSessionStopWindow.visible = false
                     onClicked: {
                         separateSessionStopWindow.closeAction = 2;
+                        separateSessionStopWindow.visible = false;
+                    }
+                }
+
+                Button {
+                    id: separateCancelStopButton
+                    Layout.preferredWidth: 200
+                    Layout.minimumHeight: 80
+                    Layout.maximumHeight: 80
+                    text: qsTr("Cancel")
+                    font.pixelSize: 24
+                    flat: true
+                    Material.roundedScale: Material.SmallScale
+                    Material.background: activeFocus ? parent.Material.accent : undefined
+                    KeyNavigation.left: separateNoButton
+                    Keys.onReturnPressed: clicked()
+                    Keys.onEscapePressed: separateSessionStopWindow.visible = false
+                    onClicked: {
+                        // Keep streaming
+                        separateSessionStopWindow.closeAction = 0;
                         separateSessionStopWindow.visible = false;
                     }
                 }

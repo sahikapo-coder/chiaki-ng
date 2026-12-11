@@ -476,6 +476,9 @@ class Settings : public QObject
 		int GetVehicleToggleKey() const;
 		void SetVehicleToggleKey(int input);
 
+		bool GetVehicleAutoSwitch() const;
+		void SetVehicleAutoSwitch(bool enabled);
+
 		bool GetDpadTouchEnabled() const;
 		void SetDpadTouchEnabled(bool enabled);
 
@@ -769,8 +772,10 @@ class Settings : public QObject
 		static int KeybindInputFromString(const QString &str);
 		static int KeybindInputFromMouseButton(Qt::MouseButton button);
 		static QMap<int, int> GetDefaultControllerMapping(int profile);
-		void SetControllerButtonMapping(int chiaki_button, int input, int profile = KEYBIND_PROFILE_ON_FOOT);
+		static QMap<int, int> GetDefaultControllerAltMapping(int profile);
+		void SetControllerButtonMapping(int chiaki_button, int input, int profile = KEYBIND_PROFILE_ON_FOOT, bool alt = false);
 		QMap<int, int> GetControllerMapping(int profile = KEYBIND_PROFILE_ON_FOOT);
+		QMap<int, int> GetControllerAltMapping(int profile = KEYBIND_PROFILE_ON_FOOT);
 		QMap<int, int> GetControllerMappingForDecoding(int profile = KEYBIND_PROFILE_ON_FOOT);
 
 	signals:

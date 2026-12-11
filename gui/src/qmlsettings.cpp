@@ -869,15 +869,28 @@ QString QmlSettings::vehicleToggleKeyName() const
     return Settings::KeybindInputToString(settings->GetVehicleToggleKey());
 }
 
+bool QmlSettings::vehicleAutoSwitch() const
+{
+    return settings->GetVehicleAutoSwitch();
+}
+
+void QmlSettings::setVehicleAutoSwitch(bool enabled)
+{
+    settings->SetVehicleAutoSwitch(enabled);
+    emit vehicleToggleKeyChanged();
+}
+
 QVariantList QmlSettings::keybinds(int profile) const
 {
     QVariantList out;
     auto key_map = settings->GetControllerMapping(profile);
+    auto alt_map = settings->GetControllerAltMapping(profile);
     for (auto it = key_map.cbegin(); it != key_map.cend(); ++it) {
         QVariantMap m;
         m["buttonName"] = Settings::GetChiakiControllerButtonName(it.key());
         m["buttonValue"] = it.key();
         m["keyName"] = Settings::KeybindInputToString(it.value());
+        m["altKeyName"] = Settings::KeybindInputToString(alt_map.value(it.key(), KEYBIND_INPUT_NONE));
         out.append(m);
     }
     return out;
@@ -1939,9 +1952,9 @@ void QmlSettings::refreshAudioDevices()
     }));
 }
 
-QString QmlSettings::changeControllerKey(int button, int key, int profile)
+QString QmlSettings::changeControllerKey(int button, int key, int profile, bool alt)
 {
-    settings->SetControllerButtonMapping(button, key, profile);
+    settings->SetControllerButtonMapping(button, key, profile, alt);
     emit controllerMappingChanged(); // Refresh the list, otherwise it still holds the old mapping and "Reset All Keys" may not update it
     return Settings::KeybindInputToString(key);
 }

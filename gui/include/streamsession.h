@@ -306,6 +306,7 @@ class StreamSession : public QObject
 		Settings *keybind_settings = nullptr;
 		bool vehicle_mode = false;
 		int vehicle_toggle_key = 0;
+		bool vehicle_auto_switch = true;
 		QSet<int> held_outputs;
 		QSet<int> held_inputs;
 		uint32_t mouse_touch_buttons = 0;

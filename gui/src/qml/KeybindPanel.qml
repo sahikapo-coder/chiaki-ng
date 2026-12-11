@@ -17,6 +17,7 @@ Rectangle {
     property int captureButton: -1       // controller button being rebound, -1 = none
     property string captureLabel: ""
     property bool captureToggleKey: false
+    property bool captureAlt: false
     property int refreshToken: 0
 
     implicitWidth: 860
@@ -86,10 +87,11 @@ Rectangle {
         doneButton.forceActiveFocus(Qt.TabFocusReason);
     }
 
-    function startCapture(buttonValue, label) {
+    function startCapture(buttonValue, label, alt) {
         captureToggleKey = false;
+        captureAlt = alt === true;
         captureButton = buttonValue;
-        captureLabel = label;
+        captureLabel = captureAlt ? label + qsTr(" (second key)") : label;
         captureLayer.forceActiveFocus(Qt.TabFocusReason);
     }
 
@@ -107,7 +109,7 @@ Rectangle {
         if (captureToggleKey)
             Chiaki.settings.vehicleToggleKey = input;
         else if (captureButton > 0)
-            Chiaki.settings.changeControllerKey(captureButton, input, profile);
+            Chiaki.settings.changeControllerKey(captureButton, input, profile, captureAlt);
         captureButton = -1;
         captureToggleKey = false;
         reload();
@@ -177,8 +179,16 @@ Rectangle {
                 checked: Chiaki.settings.mouseLookInvertY
                 onToggled: Chiaki.settings.mouseLookInvertY = checked
             }
+            Switch {
+                text: qsTr("Auto vehicle mode")
+                checked: Chiaki.settings.vehicleAutoSwitch
+                onToggled: Chiaki.settings.vehicleAutoSwitch = checked
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Switch to vehicle controls when you press Interact (F / E), and back when you press it again")
+            }
+
             RowLayout {
-                Label { text: qsTr("Switch foot/vehicle:") }
+                Label { text: qsTr("Manual switch:") }
                 Button {
                     text: Chiaki.settings.vehicleToggleKeyName || qsTr("(none)")
                     flat: true
@@ -189,11 +199,9 @@ Rectangle {
 
             Label {
                 text: qsTr("Mouse sensitivity")
-                Layout.columnSpan: 1
             }
             Slider {
                 id: sensSlider
-                Layout.columnSpan: 2
                 Layout.fillWidth: true
                 from: 1
                 to: 100
@@ -240,18 +248,27 @@ Rectangle {
                     elide: Text.ElideRight
                 }
                 Button {
-                    Layout.preferredWidth: 170
+                    Layout.preferredWidth: 140
                     text: modelData.keyName.length ? modelData.keyName : qsTr("(unbound)")
                     Material.roundedScale: Material.SmallScale
-                    onClicked: panel.startCapture(modelData.buttonValue, panel.psNames[modelData.buttonValue] || modelData.buttonName)
+                    onClicked: panel.startCapture(modelData.buttonValue, panel.psNames[modelData.buttonValue] || modelData.buttonName, false)
+                }
+                Button {
+                    Layout.preferredWidth: 140
+                    text: modelData.altKeyName.length ? modelData.altKeyName : qsTr("+ key")
+                    flat: true
+                    opacity: modelData.altKeyName.length ? 1.0 : 0.6
+                    Material.roundedScale: Material.SmallScale
+                    onClicked: panel.startCapture(modelData.buttonValue, panel.psNames[modelData.buttonValue] || modelData.buttonName, true)
                 }
                 ToolButton {
                     text: "✕"
-                    enabled: modelData.keyName.length > 0
+                    enabled: modelData.keyName.length > 0 || modelData.altKeyName.length > 0
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Unbind")
+                    ToolTip.text: qsTr("Unbind both keys")
                     onClicked: {
-                        Chiaki.settings.changeControllerKey(modelData.buttonValue, 0, panel.profile);
+                        Chiaki.settings.changeControllerKey(modelData.buttonValue, 0, panel.profile, false);
+                        Chiaki.settings.changeControllerKey(modelData.buttonValue, 0, panel.profile, true);
                         panel.reload();
                     }
                 }

@@ -1031,6 +1031,16 @@ void Settings::SetVehicleToggleKey(int input)
 	emit KeybindsUpdated();
 }
 
+bool Settings::GetVehicleAutoSwitch() const
+{
+	return settings.value("settings/vehicle_auto_switch", true).toBool();
+}
+void Settings::SetVehicleAutoSwitch(bool enabled)
+{
+	settings.setValue("settings/vehicle_auto_switch", enabled);
+	emit KeybindsUpdated();
+}
+
 bool Settings::GetMouseTouchEnabled() const
 {
 	return settings.value("settings/mouse_touch_enabled", true).toBool();
@@ -2531,7 +2541,7 @@ QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
 			{CHIAKI_CONTROLLER_BUTTON_BOX       , Qt::Key_R},                // Melee
 			{CHIAKI_CONTROLLER_BUTTON_R1        , KEYBIND_INPUT_MOUSE_LEFT}, // Shoot
 			{CHIAKI_CONTROLLER_BUTTON_L1        , Qt::Key_Tab},              // Holster / Loadout
-			{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key_E},                // Horn / Nitrous
+			{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key_Q},                // Horn / Nitrous
 			{CHIAKI_CONTROLLER_BUTTON_R3        , Qt::Key_C},                // Look behind
 			{CHIAKI_CONTROLLER_BUTTON_DPAD_UP   , Qt::Key_Up},               // Phone
 			{CHIAKI_CONTROLLER_BUTTON_DPAD_DOWN , Qt::Key_Down},             // Objective / Minimap
@@ -2578,7 +2588,23 @@ QMap<int, int> Settings::GetDefaultControllerMapping(int profile)
 	};
 }
 
-void Settings::SetControllerButtonMapping(int chiaki_button, int input, int profile)
+QMap<int, int> Settings::GetDefaultControllerAltMapping(int profile)
+{
+	Q_UNUSED(profile);
+	// Second keys, same in both profiles
+	return {
+		{CHIAKI_CONTROLLER_BUTTON_CROSS  , Qt::Key_Return}, // Jump / Handbrake
+		{CHIAKI_CONTROLLER_BUTTON_PYRAMID, Qt::Key_E},      // Interact / Enter or exit vehicle
+	};
+}
+
+static QString KeybindSettingName(int chiaki_button, bool alt)
+{
+	auto name = Settings::GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
+	return alt ? name + QStringLiteral("_alt") : name;
+}
+
+void Settings::SetControllerButtonMapping(int chiaki_button, int input, int profile, bool alt)
 {
 	if(profile == KEYBIND_PROFILE_ON_FOOT && settings.value("settings/keymap_version", 0).toInt() < 2)
 	{
@@ -2586,40 +2612,55 @@ void Settings::SetControllerButtonMapping(int chiaki_button, int input, int prof
 		ClearKeyMapping(KEYBIND_PROFILE_ON_FOOT);
 		settings.setValue("settings/keymap_version", 2);
 	}
-	auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
 	const QString group = QString::fromLatin1(KeybindProfileGroup(profile));
-	// An input can only drive one button per profile: unbind it from any other button first.
+	// An input can only drive one button per profile: unbind it everywhere else first.
 	if(input != KEYBIND_INPUT_NONE)
 	{
-		auto current = GetControllerMapping(profile);
-		for(auto it = current.cbegin(); it != current.cend(); ++it)
+		for(int pass = 0; pass < 2; pass++)
 		{
-			if(it.key() != chiaki_button && it.value() == input)
+			const bool pass_alt = pass == 1;
+			auto current = pass_alt ? GetControllerAltMapping(profile) : GetControllerMapping(profile);
+			for(auto it = current.cbegin(); it != current.cend(); ++it)
 			{
-				auto other = GetChiakiControllerButtonName(it.key()).replace(' ', '_').toLower();
-				settings.setValue(group + other, QString());
+				if(it.value() != input || (it.key() == chiaki_button && pass_alt == alt))
+					continue;
+				settings.setValue(group + KeybindSettingName(it.key(), pass_alt), QString());
 			}
 		}
 	}
-	settings.setValue(group + button_name, KeybindInputToString(input));
+	settings.setValue(group + KeybindSettingName(chiaki_button, alt), KeybindInputToString(input));
 	emit KeybindsUpdated();
+}
+
+static QMap<int, int> ReadKeymap(QSettings &settings, const QMap<int, int> &defaults, const QString &group, bool alt, bool use_stored)
+{
+	QMap<int, int> result;
+	// Every button gets an entry so the menu can show and bind it, even with no default second key
+	for(auto chiaki_button : Settings::GetDefaultControllerMapping(KEYBIND_PROFILE_ON_FOOT).keys())
+		result[chiaki_button] = defaults.value(chiaki_button, KEYBIND_INPUT_NONE);
+	if(!use_stored)
+		return result;
+	for(auto chiaki_button : result.keys())
+	{
+		const QString key = group + KeybindSettingName(chiaki_button, alt);
+		if(settings.contains(key))
+			result[chiaki_button] = Settings::KeybindInputFromString(settings.value(key).toString());
+	}
+	return result;
 }
 
 QMap<int, int> Settings::GetControllerMapping(int profile)
 {
-	QMap<int, int> result = GetDefaultControllerMapping(profile);
-	const QString group = QString::fromLatin1(KeybindProfileGroup(profile));
 	// Older chiaki-ng versions stored a different default layout under keymap/; ignore that unless the
 	// user changed it with this version (marked by keymap_version).
-	if(profile == KEYBIND_PROFILE_ON_FOOT && settings.value("settings/keymap_version", 0).toInt() < 2)
-		return result;
-	for(auto chiaki_button : result.keys())
-	{
-		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
-		if(settings.contains(group + button_name))
-			result[chiaki_button] = KeybindInputFromString(settings.value(group + button_name).toString());
-	}
-	return result;
+	const bool use_stored = profile != KEYBIND_PROFILE_ON_FOOT || settings.value("settings/keymap_version", 0).toInt() >= 2;
+	return ReadKeymap(settings, GetDefaultControllerMapping(profile), QString::fromLatin1(KeybindProfileGroup(profile)), false, use_stored);
+}
+
+QMap<int, int> Settings::GetControllerAltMapping(int profile)
+{
+	const bool use_stored = profile != KEYBIND_PROFILE_ON_FOOT || settings.value("settings/keymap_version", 0).toInt() >= 2;
+	return ReadKeymap(settings, GetDefaultControllerAltMapping(profile), QString::fromLatin1(KeybindProfileGroup(profile)), true, use_stored);
 }
 
 void Settings::ClearKeyMapping(int profile)
@@ -2627,21 +2668,23 @@ void Settings::ClearKeyMapping(int profile)
 	const QString group = QString::fromLatin1(KeybindProfileGroup(profile));
 	for(auto chiaki_button : GetDefaultControllerMapping(profile).keys())
 	{
-		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
-		settings.remove(group + button_name);
+		settings.remove(group + KeybindSettingName(chiaki_button, false));
+		settings.remove(group + KeybindSettingName(chiaki_button, true));
 	}
 	emit KeybindsUpdated();
 }
 
 QMap<int, int> Settings::GetControllerMappingForDecoding(int profile)
 {
-	auto map = GetControllerMapping(profile);
 	QMap<int, int> result;
+	// Second keys first, so a main key wins if both somehow use the same input
+	auto alt_map = GetControllerAltMapping(profile);
+	for(auto it = alt_map.begin(); it != alt_map.end(); ++it)
+		if(it.value() != KEYBIND_INPUT_NONE)
+			result[it.value()] = it.key();
+	auto map = GetControllerMapping(profile);
 	for(auto it = map.begin(); it != map.end(); ++it)
-	{
-		if(it.value() == KEYBIND_INPUT_NONE)
-			continue;
-		result[it.value()] = it.key();
-	}
+		if(it.value() != KEYBIND_INPUT_NONE)
+			result[it.value()] = it.key();
 	return result;
 }
