@@ -9,7 +9,7 @@ on:
         default: "3be579e6c7f6b421d9ac3ab4860edc437c50b3eb"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows_x64-msys2:
@@ -133,4 +133,19 @@ jobs:
           path: chiaki-ng-windows-installer.exe
           if-no-files-found: error
           retention-days: 7
-          
+
+      - name: Publish to the gta-latest release
+        if: github.repository == 'sahikapo-coder/chiaki-ng'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Copy-Item chiaki-ng-windows-installer.exe chiaki-ng-GTA-Windows-installer.exe
+          Copy-Item "${{ env.RELEASE_PACKAGE_PATH }}" chiaki-ng-GTA-Windows-portable.zip
+          gh release view gta-latest -R "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create gta-latest -R "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --latest --title "chiaki-ng GTA keyboard & mouse (latest)" --notes-file scripts/gta-release-notes.md
+          }
+          gh release edit gta-latest -R "$env:GITHUB_REPOSITORY" --notes-file scripts/gta-release-notes.md
+          gh release upload gta-latest chiaki-ng-GTA-Windows-installer.exe chiaki-ng-GTA-Windows-portable.zip -R "$env:GITHUB_REPOSITORY" --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }

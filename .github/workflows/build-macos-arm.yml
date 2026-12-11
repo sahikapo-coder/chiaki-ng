@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-mac_arm64_github:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -82,3 +82,15 @@ jobs:
           path: chiaki-ng.dmg
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish to the gta-latest release
+        if: github.repository == 'sahikapo-coder/chiaki-ng'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp chiaki-ng.dmg chiaki-ng-GTA-macOS-AppleSilicon.dmg
+          gh release view gta-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create gta-latest -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+              --title "chiaki-ng GTA keyboard & mouse (latest)" --notes-file scripts/gta-release-notes.md || true
+          gh release edit gta-latest -R "$GITHUB_REPOSITORY" --notes-file scripts/gta-release-notes.md
+          gh release upload gta-latest chiaki-ng-GTA-macOS-AppleSilicon.dmg -R "$GITHUB_REPOSITORY" --clobber
