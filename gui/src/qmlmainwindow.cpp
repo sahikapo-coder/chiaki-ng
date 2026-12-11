@@ -7829,6 +7829,9 @@ bool QmlMainWindow::event(QEvent *event)
         break;
     case QEvent::FocusIn:
         updateMouseLookCapture();
+        // Caps Lock may have changed while another app had focus
+        if (session)
+            session->SyncCapsLockFocus();
         break;
     case QEvent::MouseButtonDblClick:
         if (mouse_look_captured)

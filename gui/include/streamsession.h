@@ -410,6 +410,7 @@ class StreamSession : public QObject
 		void ReloadKeybinds();
 		void ResetKeyboardInput();
 		void ReleaseKeyboardInput() { ResetKeyboardInput(); SendFeedbackState(); }
+		void SyncCapsLockFocus();
 #if CHIAKI_GUI_ENABLE_SPEEX
 		bool ProcessMicFrame(int16_t *echo_buf);
 #endif

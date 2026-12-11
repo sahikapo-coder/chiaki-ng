@@ -3,6 +3,7 @@
 #include <streamsession.h>
 #include <settings.h>
 #include <controllermanager.h>
+#include "capslockstate.h"
 
 #include <chiaki/base64.h>
 #include <chiaki/streamconnection.h>
@@ -687,6 +688,7 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 	mouse_look_timer->setInterval(MOUSE_LOOK_UPDATE_INTERVAL_MS);
 	connect(mouse_look_timer, &QTimer::timeout, this, &StreamSession::MouseLookTick);
 	mouse_look_timer->start();
+	QTimer::singleShot(0, this, &StreamSession::SyncCapsLockFocus);
 	if (connect_info.enable_dualsense)
 	{
 		InitHaptics();
@@ -1077,6 +1079,23 @@ void StreamSession::MouseLookTick()
 	}
 }
 
+void StreamSession::SyncCapsLockFocus()
+{
+	// Not while a menu has input: unblocking waits for every button to be released
+	if(!keyboard_controller_enabled || input_block)
+		return;
+	const auto &map = vehicle_mode ? key_map_vehicle : key_map;
+	if(!map.values(Qt::Key_CapsLock).contains(KEYBIND_OUTPUT_FOCUS_TOGGLE))
+		return;
+	bool known = false;
+	const bool on = chiakiCapsLockOn(&known);
+	if(!known || on == focus_latched)
+		return;
+	focus_latched = on;
+	UpdateKeyboardState();
+	SendFeedbackState();
+}
+
 bool StreamSession::IsKeybindInputBound(int input) const
 {
 	return (vehicle_mode ? key_map_vehicle : key_map).contains(input);
@@ -1107,6 +1126,7 @@ void StreamSession::ReloadKeybinds()
 	vehicle_auto_switch = keybind_settings->GetVehicleAutoSwitch();
 	ResetKeyboardInput();
 	SendFeedbackState();
+	SyncCapsLockFocus();
 }
 
 void StreamSession::ResetKeyboardInput()
@@ -1244,19 +1264,22 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 		return;
 	}
 
-	// Focus toggle: each press flips holding L3 + R3. macOS reports Caps Lock as down when it
-	// turns on and up when it turns off, so there the latch follows the Caps Lock state.
+	// Focus toggle (holds L3 + R3). On Caps Lock it follows the Caps Lock light; on any other key
+	// each press flips it.
 	const auto &map = vehicle_mode ? key_map_vehicle : key_map;
 	if(map.values(key).contains(KEYBIND_OUTPUT_FOCUS_TOGGLE))
 	{
-#ifdef Q_OS_MACOS
-		const bool new_state = key == Qt::Key_CapsLock ? press_event : (press_event ? !focus_latched : focus_latched);
-#else
-		const bool new_state = press_event ? !focus_latched : focus_latched;
-#endif
-		if(new_state != focus_latched)
+		bool known = false;
+		chiakiCapsLockOn(&known);
+		if(key == Qt::Key_CapsLock && known)
 		{
-			focus_latched = new_state;
+			// Read the light once the key has been handled by the system
+			QTimer::singleShot(30, this, &StreamSession::SyncCapsLockFocus);
+			return;
+		}
+		if(press_event)
+		{
+			focus_latched = !focus_latched;
 			UpdateKeyboardState();
 			SendFeedbackState();
 		}
@@ -1557,7 +1580,11 @@ void StreamSession::DpadSendFeedbackState()
 	{
 		// Only unblock input after all buttons were released
 		if(input_block == 2 && !state.buttons)
+		{
 			input_block = 0;
+			// Back in the game: re-apply focus if Caps Lock is on
+			QTimer::singleShot(0, this, &StreamSession::SyncCapsLockFocus);
+		}
 		else
 		{
 			chiaki_controller_state_set_idle(&state);
@@ -1613,7 +1640,11 @@ void StreamSession::SendFeedbackState()
 	{
 		// Only unblock input after all buttons were released
 		if(input_block == 2 && !state.buttons)
+		{
 			input_block = 0;
+			// Back in the game: re-apply focus if Caps Lock is on
+			QTimer::singleShot(0, this, &StreamSession::SyncCapsLockFocus);
+		}
 		else
 		{
 			chiaki_controller_state_set_idle(&state);

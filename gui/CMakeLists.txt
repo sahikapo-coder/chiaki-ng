@@ -21,6 +21,8 @@ endif()
 
 set(SOURCE_FILES
 	include/exception.h
+	include/capslockstate.h
+	src/capslockstate.cpp
 	src/main.cpp
 	include/discoverymanager.h
 	src/discoverymanager.cpp
