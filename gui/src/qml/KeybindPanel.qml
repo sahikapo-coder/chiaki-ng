@@ -206,7 +206,7 @@ Rectangle {
                 checked: Chiaki.settings.vehicleAutoSwitch
                 onToggled: Chiaki.settings.vehicleAutoSwitch = checked
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Interact (F / E) switches to vehicle controls; walking right after cancels it. X switches manually.")
+                ToolTip.text: qsTr("Triangle's main key (F) switches to vehicle controls; walking right after cancels it. Its second key (E) never switches. X switches manually.")
             }
 
             RowLayout {

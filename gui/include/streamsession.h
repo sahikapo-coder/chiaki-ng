@@ -308,6 +308,9 @@ class StreamSession : public QObject
 		int vehicle_toggle_key = 0;
 		bool vehicle_auto_switch = true;
 		bool vehicle_switch_tentative = false;
+		int vehicle_switch_key_foot = 0;
+		int vehicle_switch_key_vehicle = 0;
+		void LoadVehicleSwitchKeys();
 		bool focus_latched = false;
 		QElapsedTimer vehicle_switch_timer;
 		QSet<int> held_outputs;

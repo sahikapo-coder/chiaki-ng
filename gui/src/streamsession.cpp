@@ -682,6 +682,7 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 		mouse_look_invert_y = keybind_settings->GetMouseLookInvertY();
 		vehicle_toggle_key = keybind_settings->GetVehicleToggleKey();
 		vehicle_auto_switch = keybind_settings->GetVehicleAutoSwitch();
+		LoadVehicleSwitchKeys();
 		connect(keybind_settings, &Settings::KeybindsUpdated, this, &StreamSession::ReloadKeybinds);
 	}
 	mouse_look_timer = new QTimer(this);
@@ -1079,6 +1080,15 @@ void StreamSession::MouseLookTick()
 	}
 }
 
+void StreamSession::LoadVehicleSwitchKeys()
+{
+	// Only Triangle's main key (F by default) switches foot/vehicle; its second key (E) never does
+	if(!keybind_settings)
+		return;
+	vehicle_switch_key_foot = keybind_settings->GetControllerMapping(KEYBIND_PROFILE_ON_FOOT).value(CHIAKI_CONTROLLER_BUTTON_PYRAMID, KEYBIND_INPUT_NONE);
+	vehicle_switch_key_vehicle = keybind_settings->GetControllerMapping(KEYBIND_PROFILE_VEHICLE).value(CHIAKI_CONTROLLER_BUTTON_PYRAMID, KEYBIND_INPUT_NONE);
+}
+
 void StreamSession::SyncCapsLockFocus()
 {
 	// Not while a menu has input: unblocking waits for every button to be released
@@ -1124,6 +1134,7 @@ void StreamSession::ReloadKeybinds()
 	mouse_look_invert_y = keybind_settings->GetMouseLookInvertY();
 	vehicle_toggle_key = keybind_settings->GetVehicleToggleKey();
 	vehicle_auto_switch = keybind_settings->GetVehicleAutoSwitch();
+	LoadVehicleSwitchKeys();
 	ResetKeyboardInput();
 	SendFeedbackState();
 	SyncCapsLockFocus();
@@ -1149,7 +1160,8 @@ bool StreamSession::SetBindingInput(int input, bool pressed)
 		const auto &map = vehicle_mode ? key_map_vehicle : key_map;
 		if(vehicle_auto_switch)
 		{
-			if(map.values(input).contains(CHIAKI_CONTROLLER_BUTTON_PYRAMID))
+			const int switch_key = vehicle_mode ? vehicle_switch_key_vehicle : vehicle_switch_key_foot;
+			if(switch_key != KEYBIND_INPUT_NONE && input == switch_key && map.values(input).contains(CHIAKI_CONTROLLER_BUTTON_PYRAMID))
 			{
 				// Interact gets in and out of vehicles in GTA, so follow it with the matching controls.
 				// Getting in is only tentative until it's clear the tap wasn't for something else.
