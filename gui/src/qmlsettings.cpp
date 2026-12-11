@@ -869,6 +869,17 @@ QString QmlSettings::vehicleToggleKeyName() const
     return Settings::KeybindInputToString(settings->GetVehicleToggleKey());
 }
 
+bool QmlSettings::macDisableAirDrop() const
+{
+    return settings->GetMacDisableAirDrop();
+}
+
+void QmlSettings::setMacDisableAirDrop(bool enabled)
+{
+    settings->SetMacDisableAirDrop(enabled);
+    emit vehicleToggleKeyChanged();
+}
+
 bool QmlSettings::vehicleAutoSwitch() const
 {
     return settings->GetVehicleAutoSwitch();

@@ -88,6 +88,7 @@ class QmlSettings : public QObject
     Q_PROPERTY(int vehicleToggleKey READ vehicleToggleKey WRITE setVehicleToggleKey NOTIFY vehicleToggleKeyChanged)
     Q_PROPERTY(QString vehicleToggleKeyName READ vehicleToggleKeyName NOTIFY vehicleToggleKeyChanged)
     Q_PROPERTY(bool vehicleAutoSwitch READ vehicleAutoSwitch WRITE setVehicleAutoSwitch NOTIFY vehicleToggleKeyChanged)
+    Q_PROPERTY(bool macDisableAirDrop READ macDisableAirDrop WRITE setMacDisableAirDrop NOTIFY vehicleToggleKeyChanged)
     Q_PROPERTY(bool dpadTouchEnabled READ dpadTouchEnabled WRITE setDpadTouchEnabled NOTIFY dpadTouchEnabledChanged)
     Q_PROPERTY(bool iDROnFECFailureEnabled READ iDROnFECFailureEnabled WRITE setIDROnFECFailureEnabled NOTIFY iDROnFECFailureEnabledChanged)
     Q_PROPERTY(uint16_t dpadTouchIncrement READ dpadTouchIncrement WRITE setDpadTouchIncrement NOTIFY dpadTouchIncrementChanged)
@@ -567,6 +568,8 @@ public:
     QString vehicleToggleKeyName() const;
     bool vehicleAutoSwitch() const;
     void setVehicleAutoSwitch(bool enabled);
+    bool macDisableAirDrop() const;
+    void setMacDisableAirDrop(bool enabled);
 
     bool dpadTouchEnabled() const;
     void setDpadTouchEnabled(bool enabled);

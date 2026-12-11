@@ -485,6 +485,12 @@ class Settings : public QObject
 		bool GetVehicleAutoSwitch() const;
 		void SetVehicleAutoSwitch(bool enabled);
 
+		// macOS: switch the AirDrop radio (awdl0) off while streaming, it causes regular stutters
+		bool GetMacDisableAirDrop() const;
+		void SetMacDisableAirDrop(bool enabled);
+		bool GetAirDropDisabledByChiaki() const;
+		void SetAirDropDisabledByChiaki(bool disabled);
+
 		bool GetDpadTouchEnabled() const;
 		void SetDpadTouchEnabled(bool enabled);
 

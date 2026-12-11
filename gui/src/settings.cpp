@@ -1031,6 +1031,24 @@ void Settings::SetVehicleToggleKey(int input)
 	emit KeybindsUpdated();
 }
 
+bool Settings::GetMacDisableAirDrop() const
+{
+	return settings.value("settings/mac_disable_airdrop", true).toBool();
+}
+void Settings::SetMacDisableAirDrop(bool enabled)
+{
+	settings.setValue("settings/mac_disable_airdrop", enabled);
+}
+bool Settings::GetAirDropDisabledByChiaki() const
+{
+	return settings.value("settings/airdrop_disabled_by_chiaki", false).toBool();
+}
+void Settings::SetAirDropDisabledByChiaki(bool disabled)
+{
+	settings.setValue("settings/airdrop_disabled_by_chiaki", disabled);
+	settings.sync();
+}
+
 bool Settings::GetVehicleAutoSwitch() const
 {
 	return settings.value("settings/vehicle_auto_switch", true).toBool();

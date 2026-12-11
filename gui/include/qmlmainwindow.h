@@ -271,6 +271,8 @@ private:
     void warpCursorToCenter();
     void restoreStreamCursor();
     void stopMouseLookCapture();
+    void setAirDropRadio(bool on);
+    void updateAirDropForSession();
     bool event(QEvent *event) override;
     QObject *focusObject() const override;
     void updateQueueDepthAverage(int depth);
@@ -321,6 +323,8 @@ private:
     RenderBackend render_backend = RenderBackend::Vulkan;
     int grab_input = 0;
     bool mouse_look_captured = false;
+    bool airdrop_disabled = false;
+    QTimer *airdrop_timer = nullptr;
     QPointF mouse_look_center;
     int dropped_frames = 0;
     bool is_window_adjustable = false;

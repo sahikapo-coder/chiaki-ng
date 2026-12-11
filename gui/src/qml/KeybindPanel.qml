@@ -234,6 +234,14 @@ Rectangle {
             Label {
                 text: Math.round(sensSlider.value)
             }
+
+            Switch {
+                visible: Qt.platform.os === "osx"
+                Layout.columnSpan: 4
+                text: qsTr("Turn off AirDrop while streaming (fixes stutter, takes effect next stream)")
+                checked: Chiaki.settings.macDisableAirDrop
+                onToggled: Chiaki.settings.macDisableAirDrop = checked
+            }
         }
 
         TabBar {

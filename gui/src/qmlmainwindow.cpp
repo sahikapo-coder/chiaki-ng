@@ -33,6 +33,7 @@ extern "C" {
 #include <QShortcut>
 #include <QCursor>
 #include <QWheelEvent>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -2828,6 +2829,41 @@ void QmlMainWindow::updateMouseLookCapture()
 #endif
 }
 
+void QmlMainWindow::setAirDropRadio(bool on)
+{
+#ifdef Q_OS_MACOS
+    // Allowed without a password by /etc/sudoers.d/chiaki-awdl (set up by the build script);
+    // -n makes sudo fail quietly instead of asking if that rule isn't there.
+    QProcess::startDetached(QStringLiteral("/usr/bin/sudo"),
+        {QStringLiteral("-n"), QStringLiteral("/sbin/ifconfig"), QStringLiteral("awdl0"),
+         on ? QStringLiteral("up") : QStringLiteral("down")});
+#else
+    Q_UNUSED(on);
+#endif
+}
+
+void QmlMainWindow::updateAirDropForSession()
+{
+#ifdef Q_OS_MACOS
+    const bool want_off = session && settings->GetMacDisableAirDrop();
+    if (want_off == airdrop_disabled)
+        return;
+    airdrop_disabled = want_off;
+    settings->SetAirDropDisabledByChiaki(want_off);
+    setAirDropRadio(!want_off);
+    if (!airdrop_timer) {
+        airdrop_timer = new QTimer(this);
+        airdrop_timer->setInterval(10000);
+        // macOS can bring the radio back on its own, so keep it off while streaming
+        connect(airdrop_timer, &QTimer::timeout, this, [this]() { setAirDropRadio(false); });
+    }
+    if (want_off)
+        airdrop_timer->start();
+    else
+        airdrop_timer->stop();
+#endif
+}
+
 void QmlMainWindow::stopMouseLookCapture()
 {
     if (!mouse_look_captured)
@@ -5222,6 +5258,20 @@ renderer_backend_ready:
         qml_engine->setIncubationController(quick_window->incubationController());
     connect(qml_engine, &QQmlEngine::quit, this, &QWindow::close);
 
+#ifdef Q_OS_MACOS
+    // Turn AirDrop back on if a previous run ended while streaming
+    if (settings->GetAirDropDisabledByChiaki()) {
+        setAirDropRadio(true);
+        settings->SetAirDropDisabledByChiaki(false);
+    }
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this, settings]() {
+        if (airdrop_disabled) {
+            airdrop_disabled = false;
+            setAirDropRadio(true);
+            settings->SetAirDropDisabledByChiaki(false);
+        }
+    });
+#endif
     backend = new QmlBackend(settings, this);
     stats_overlay_widget = new StatsOverlayWidget(this, backend);
     connect(backend, &QmlBackend::sessionChanged, this, [this, exit_app_on_stream_exit](StreamSession *s) {
@@ -5232,6 +5282,7 @@ renderer_backend_ready:
         startup_video_visible_generation.fetchAndAddRelaxed(1);
         grab_input = 0;
         stopMouseLookCapture();
+        updateAirDropForSession();
         if (session)
             session->BlockInput(0);
         // Only drain at session end (teardown): prevents frame_mix use-after-free.
