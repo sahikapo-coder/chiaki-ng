@@ -7771,7 +7771,8 @@ bool QmlMainWindow::handleShortcut(QKeyEvent *event)
     if (event->modifiers() == Qt::NoModifier) {
         switch (event->key()) {
         case Qt::Key_F1:
-            if (session && !grab_input) {
+            // Only a real keyboard F1: chiaki-ng's controller navigation sends F1 for L3
+            if (session && !grab_input && event->spontaneous()) {
                 emit keybindMenuRequested();
                 return true;
             }
