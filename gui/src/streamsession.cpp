@@ -1080,6 +1080,24 @@ void StreamSession::MouseLookTick()
 	}
 }
 
+void StreamSession::NoteControllerInput(const ChiakiControllerState &controller_state)
+{
+	// Keyboard focus (held L3 + R3) would block the controller's own L3/R3 presses, so a controller
+	// in use always wins: drop the held focus until Caps Lock is pressed again.
+	if(!focus_latched)
+		return;
+	const int deadzone = 0x2000;
+	const bool active = controller_state.buttons != 0 ||
+		controller_state.l2_state > 0x20 || controller_state.r2_state > 0x20 ||
+		std::abs(controller_state.left_x) > deadzone || std::abs(controller_state.left_y) > deadzone ||
+		std::abs(controller_state.right_x) > deadzone || std::abs(controller_state.right_y) > deadzone;
+	if(!active)
+		return;
+	focus_latched = false;
+	caps_focus_suspended = true;
+	UpdateKeyboardState();
+}
+
 void StreamSession::LoadVehicleSwitchKeys()
 {
 	// Only Triangle's main key (F by default) switches foot/vehicle; its second key (E) never does
@@ -1091,8 +1109,9 @@ void StreamSession::LoadVehicleSwitchKeys()
 
 void StreamSession::SyncCapsLockFocus()
 {
-	// Not while a menu has input: unblocking waits for every button to be released
-	if(!keyboard_controller_enabled || input_block)
+	// Not while a menu has input (unblocking waits for every button to be released), and not
+	// while a controller is being used
+	if(!keyboard_controller_enabled || input_block || caps_focus_suspended)
 		return;
 	const auto &map = vehicle_mode ? key_map_vehicle : key_map;
 	if(!map.values(Qt::Key_CapsLock).contains(KEYBIND_OUTPUT_FOCUS_TOGGLE))
@@ -1309,6 +1328,7 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 		chiakiCapsLockOn(&known);
 		if(key == Qt::Key_CapsLock && known)
 		{
+			caps_focus_suspended = false;
 			// Read the light once the key has been handled by the system
 			QTimer::singleShot(30, this, &StreamSession::SyncCapsLockFocus);
 			return;
@@ -1603,6 +1623,7 @@ void StreamSession::DpadSendFeedbackState()
 	for(auto controller : controllers)
 	{
 		auto controller_state = controller->GetState();
+		NoteControllerInput(controller_state);
 		chiaki_controller_state_or(&state, &state, &controller_state);
 	}
 
@@ -1663,6 +1684,7 @@ void StreamSession::SendFeedbackState()
 	for(auto controller : controllers)
 	{
 		auto controller_state = controller->GetState();
+		NoteControllerInput(controller_state);
 		chiaki_controller_state_or(&state, &state, &controller_state);
 	}
 

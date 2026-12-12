@@ -313,6 +313,8 @@ class StreamSession : public QObject
 		int vehicle_switch_key_vehicle = 0;
 		void LoadVehicleSwitchKeys();
 		bool focus_latched = false;
+		bool caps_focus_suspended = false; // a controller is in use: don't hold focus from the Caps Lock light
+		void NoteControllerInput(const ChiakiControllerState &controller_state);
 		QElapsedTimer vehicle_switch_timer;
 		QSet<int> held_outputs;
 		QSet<int> held_inputs;
